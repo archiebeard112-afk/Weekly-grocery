@@ -72,6 +72,30 @@ object Logic {
         return i.copy(q = q)
     }
 
+    /** Shopping-list key of a recipe ingredient (its name and unit). */
+    fun shopKey(i: Ingredient): String = fixUnit(i).let { "${it.name}|${it.u}".lowercase() }
+
+    /** An amount resized for [serv] servings without rounding (for adding up the shopping list). */
+    fun exact(i: Ingredient, serv: Int, base: Int): Ingredient =
+        if (serv == base || i.q <= 0 || base <= 0) i else i.copy(q = i.q * serv / base)
+
+    /**
+     * Recipes saved before these units were understood kept the unit in the name ("Stick butter",
+     * "G pasta", "Heads garlic"): move it back to the unit.
+     */
+    fun fixUnit(i: Ingredient): Ingredient {
+        if (i.u.isNotEmpty() || i.q <= 0) return i
+        val words = i.name.trim().split(Regex("\\s+"))
+        if (words.size < 2) return i
+        val two = if (words.size > 2) unitMap["${words[0]} ${words[1]}".lowercase().trimEnd('.')] else null
+        if (two != null) return i.copy(u = two, name = words.drop(2).joinToString(" ").replaceFirstChar { it.uppercase() })
+        val one = unitMap[words[0].lowercase().trimEnd('.')]?.takeIf { it in NEW_UNITS } ?: return i
+        return i.copy(u = one, name = words.drop(1).joinToString(" ").replaceFirstChar { it.uppercase() })
+    }
+
+    /** Units the recipe reader learned in Nov 2026 (older saved recipes have them in the name). */
+    private val NEW_UNITS = setOf("stick", "head", "pint", "quart", "fl oz", "g", "kg", "ml", "l", "pinch")
+
     fun fmt(n: Double): String {
         val w = floor(n + 1e-9).toInt()
         // Thirds and eighths as written in a recipe ("⅓ cup", "⅛ tsp"); anything else to the nearest ¼.
@@ -148,10 +172,12 @@ object Logic {
         for (id in week) {
             val r = recipes[id] ?: continue
             val sideIngredients = sides[id]?.let { sideMap[it] }?.ingredients ?: emptyList()
-            val all = r.ingredients.map { scale(it, servFor(r, serv), r.base) } +
-                sideIngredients.map { scale(it, sideServ(serv, sideSize[id]), SIDE_BASE) }
+            // Exact amounts here, rounded once when packages are worked out: two recipes with ¼ onion
+            // each need 1 onion, not 2 (the recipe page still shows friendly rounded amounts).
+            val all = r.ingredients.map { exact(fixUnit(it), servFor(r, serv), r.base) } +
+                sideIngredients.map { exact(fixUnit(it), sideServ(serv, sideSize[id]), SIDE_BASE) }
             for (i in all) {
-                val key = "${i.name}|${i.u}".lowercase()
+                val key = "${i.name}|${i.u}".lowercase() // same as [shopKey]
                 val cur = merged[key]
                 merged[key] = if (cur == null) {
                     ShopItem(key, i.name, i.u, i.q, aisle(i.name))
@@ -181,6 +207,15 @@ object Logic {
         "pkg" to "pkg", "package" to "pkg", "packages" to "pkg",
         "box" to "box", "bag" to "bag", "bags" to "bag",
         "tbs" to "tbsp", "tbsps" to "tbsp", "tsps" to "tsp", "cloves," to "clove",
+        "stick" to "stick", "sticks" to "stick",
+        "head" to "head", "heads" to "head", "bulb" to "head", "bulbs" to "head",
+        "pint" to "pint", "pints" to "pint", "pt" to "pint",
+        "quart" to "quart", "quarts" to "quart", "qt" to "quart",
+        "fl oz" to "fl oz", "fl. oz" to "fl oz", "fluid ounce" to "fl oz", "fluid ounces" to "fl oz",
+        "g" to "g", "gram" to "g", "grams" to "g", "kg" to "kg", "kilogram" to "kg", "kilograms" to "kg",
+        "ml" to "ml", "milliliter" to "ml", "milliliters" to "ml", "millilitre" to "ml", "millilitres" to "ml",
+        "l" to "l", "liter" to "l", "liters" to "l", "litre" to "l", "litres" to "l",
+        "pinch" to "pinch", "pinches" to "pinch", "dash" to "pinch", "dashes" to "pinch",
     )
 
     private fun num(t: String): Double? {
@@ -203,10 +238,17 @@ object Logic {
         return null
     }
 
+    /** "Juice of 2 lemons", "zest and juice of 1 lime": you buy the fruit. */
+    private val juiceOf = Regex("^(?:zest and |the )?juice (?:and zest )?of (\\S+) (lemons?|limes?|oranges?)\\b", RegexOption.IGNORE_CASE)
+
     /** "1 1/2 cup flour" -> 1.5 cup Flour. "3 eggs" -> 3 Eggs. "salt" -> Salt. */
     fun parseIngredient(line: String): Ingredient? {
         // "5 (13.75 ounce) cans broth" -> "5 cans broth"; "1 ½ cups" and "1½ cups" both work.
         val cleaned = line.replace(Regex("\\(.*?\\)"), " ").replace(Regex("^[-•*▢☐\\s]+"), "")
+        juiceOf.find(cleaned.trim())?.let { m ->
+            val n = num(m.groupValues[1]) ?: if (m.groupValues[1].lowercase() in setOf("a", "one")) 1.0 else null
+            if (n != null) return Ingredient(n, "", m.groupValues[2].replaceFirstChar { it.uppercase() })
+        }
         val t = cleaned.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }.toMutableList()
         if (t.isEmpty()) return null
         var q = 0.0
@@ -223,7 +265,16 @@ object Logic {
                 }
             }
         }
-        if (q > 0 && t.size > 1) {
+        if (q > 0 && t.size > 2) {
+            // Two-word units: "fl oz", "fluid ounces".
+            val mapped = unitMap["${t[0]} ${t[1]}".lowercase().trimEnd('.')]
+            if (mapped != null) {
+                u = mapped
+                t.removeAt(0)
+                t.removeAt(0)
+            }
+        }
+        if (u.isEmpty() && q > 0 && t.size > 1) {
             val mapped = unitMap[t[0].lowercase().trimEnd('.')]
             if (mapped != null) {
                 u = mapped
@@ -291,6 +342,8 @@ object Logic {
         "beef sirloin" to "sirloin steak",
         "mild italian sausage" to "italian sausage",
         "salmon fillet" to "salmon fillets",
+        "mozzarella cheese" to "mozzarella", "shredded mozzarella" to "mozzarella", "shredded mozzarella cheese" to "mozzarella",
+        "russet potato" to "potatoes", "russet potatoes" to "potatoes",
         "cheddar cheese" to "cheddar", "shredded cheddar" to "cheddar", "shredded cheddar cheese" to "cheddar",
         "plain greek yogurt" to "greek yogurt",
         "goat cheese log" to "goat cheese",
@@ -362,6 +415,16 @@ object Logic {
 
     fun searchTerm(name: String): String = termMemo.getOrPut(name) { searchTermOf(name) }
 
+    /** [buyAs] for a name, also tried in the singular ("onions" is "onion": yellow onions). */
+    private fun synonym(n: String): String? = buyAs[n] ?: singular(n)?.let { buyAs[it] }
+
+    private fun singular(n: String): String? = when {
+        n.endsWith("oes") -> n.dropLast(2)          // tomatoes, potatoes
+        n.endsWith("ies") -> n.dropLast(3) + "y"
+        n.endsWith("s") && !n.endsWith("ss") -> n.dropLast(1)
+        else -> null
+    }
+
     private fun searchTermOf(name: String): String {
         var n = name.lowercase()
             .replace(Regex("\\(.*?\\)"), " ")   // "(drained)"
@@ -373,9 +436,9 @@ object Logic {
             n = if (first.contains(" ") || rest.size == 1) first else "$first ${rest.drop(1).joinToString(" ")}"
         }
         n = stripPieceWords(n)
-        buyAs[n]?.let { return it }
+        synonym(n)?.let { return it }
         val stripped = n.replace(prepWords, " ").replace(Regex("\\s+"), " ").trim()
-        buyAs[stripped]?.let { return it }
+        synonym(stripped)?.let { return it }
         return stripped.ifEmpty { n }
     }
 
@@ -390,6 +453,8 @@ object Logic {
         val volume: Boolean = false,
         /** Number of cans when every line is counted in cans ("6 cans broth"). */
         val cans: Double = 0.0,
+        /** Fresh produce: bought whole, so cups or pounds turn into pieces ([pieceLb] each). */
+        val produce: Boolean = false,
     )
 
     /** Rough weight of one piece, for recipes that count meat or fish by the piece. */
@@ -406,23 +471,40 @@ object Logic {
         var piece = 0.0
         var volume = false
         val allCans = items.isNotEmpty() && items.all { it.unit == "can" }
+        val produce = items.isNotEmpty() && items.all { aisle(it.name) == AISLES[0] }
         for (i in items) {
             if (i.unit in setOf("cup", "cups", "tbsp", "tsp", "fl oz", "ml", "l", "qt", "pt", "gal", "quart", "pint")) volume = true
             when (i.unit) {
                 "lb" -> lb += i.qty
                 "oz" -> lb += i.qty / 16.0
-                "" -> {
+                "" -> if (produce && bunchSold.containsMatchIn(i.name.lowercase())) {
+                    // 3 green onions are stalks from one bunch, not 3 bunches.
+                    grams += Nutrition.grams(Ingredient(i.qty, "", i.name)) ?: 0.0
+                } else {
                     val w = pieceLb.firstOrNull { i.name.lowercase().contains(it.first) }?.second
                     if (w != null) lb += i.qty * w else {
                         count += i.qty
-                        if (piece <= 0) piece = (Nutrition.grams(Ingredient(1.0, "", i.name)) ?: 0.0) / 453.6
+                        if (piece <= 0) piece = buyPieceGrams(i.name) / 453.6
                     }
                 }
                 else -> grams += Nutrition.grams(Ingredient(i.qty, i.unit, i.name)) ?: 0.0
             }
+            // Produce measured in cups or pounds still needs a piece weight to count whole ones.
+            if (produce && piece <= 0) piece = buyPieceGrams(i.name) / 453.6
         }
         // Weights in lb/oz also count toward grams (for packages sized in oz or fl oz).
-        return Need(lb, count, grams + lb * 453.6, piece, volume, if (allCans) items.sumOf { it.qty } else 0.0)
+        return Need(lb, count, grams + lb * 453.6, piece, volume, if (allCans) items.sumOf { it.qty } else 0.0, produce)
+    }
+
+    /** Sold by the bunch: a count in a recipe is stalks or sprigs, not bunches. */
+    private val bunchSold = Regex("\\b(green onions?|scallions?|cilantro|parsley|basil|mint|dill)\\b")
+
+    /** Weight of one piece as you buy it: a garlic bulb (not a clove), a bunch of herbs, otherwise one medium piece. */
+    private fun buyPieceGrams(name: String): Double {
+        val n = name.lowercase()
+        if (Regex("\\bgarlic\\b").containsMatchIn(n)) return 50.0
+        if (bunchSold.containsMatchIn(n)) return Nutrition.grams(Ingredient(1.0, "bunch", n)) ?: 0.0
+        return Nutrition.grams(Ingredient(1.0, "", n.replace(Regex("\\b(large|small|extra[- ]large|jumbo)\\b"), " ").trim())) ?: 0.0
     }
 
     private val sizeRx = Regex("(\\d+(?:\\.\\d+)?)\\s*(lbs?|oz|ct|count|pk|pack|each|ea)\\b")
@@ -444,20 +526,39 @@ object Logic {
     fun suggestQty(need: Need, p: Product?): Int {
         if (p == null) return 1
         val size = p.size.lowercase()
+        // A multipack ("6 ct / 12 fl oz"): work out single cans, then whole packs of them.
+        val q = multiPack.find(size)?.let { m ->
+            val n = m.groupValues[1].toDouble()
+            if (n > 0) packages(need, m.groupValues[3]) / n else null
+        } ?: packages(need, size)
+        // Round up so you're never short; a sliver over (under 5%) doesn't add another package.
+        return ceil(q - 0.05).toInt().coerceIn(1, 20)
+    }
+
+    private val multiPack = Regex("(\\d+)\\s*(ct|count|pk|pack)\\s*/\\s*(\\d+(?:\\.\\d+)?\\s*(?:fl\\.?\\s*oz|oz|ml|l|g)\\b)")
+
+    /** Packages of [size] that cover [need], before rounding. */
+    private fun packages(need: Need, size: String): Double {
         val parsed = Pantry.parseSize(size)
         val v = parsed?.first?.takeIf { it > 0 }
         val unit = parsed?.second.orEmpty()
         val counted = unit == "ct" || unit == "count"
         // Loose produce: priced per pound ("1 lb") or "1 ct", but you order it one at a time.
-        val each = Regex("\\b(each|ea)\\b").containsMatchIn(size) ||
+        val each = Regex("\\b(each|ea|bunch)\\b").containsMatchIn(size) ||
             (unit.startsWith("lb") && (v ?: 0.0) <= 1.0) || (counted && v == 1.0)
         val packG = if (unit == "oz" && need.volume && v != null) v * 29.57 else Prices.productGrams(size)
-        val q = when {
+        // Produce in cups or pounds as whole pieces: 3 cups diced onion = 2 onions.
+        val pieceG = need.pieceLb * 453.6
+        // Only for real whole pieces (an onion, a bunch); mushrooms or cherry tomatoes go by weight.
+        val pieces = if (need.produce && pieceG >= 40) need.count + need.grams / pieceG else 0.0
+        return when {
+            pieces > 0 && each -> pieces
+            pieces > 0 && v != null && counted -> pieces / v
             need.count > 0 && each ->
                 need.count + if (need.pieceLb > 0) (need.grams - need.lb * 453.6).coerceAtLeast(0.0) / (need.pieceLb * 453.6) else 0.0
             need.count > 0 && v != null && counted -> need.count / v
             // A bag by weight (3 lb onions): how many bags hold that many pieces.
-            need.count > 0 && v != null && unit.startsWith("lb") && need.pieceLb > 0 -> need.count * need.pieceLb / v
+            need.count > 0 && v != null && unit.startsWith("lb") && need.pieceLb > 0 -> (need.count * need.pieceLb + need.grams / 453.6) / v
             need.lb > 0 && v != null && unit.startsWith("lb") -> need.lb / v
             // Cans in the recipe, cans at the store: one for one (6 cans broth -> 6, not by weight).
             need.cans > 0 && packG != null && packG <= 850 -> need.cans
@@ -466,8 +567,6 @@ object Logic {
             need.count > 0 && v == null -> need.count
             else -> 1.0
         }
-        // Round up so you're never short; a sliver over (under 5%) doesn't add another package.
-        return ceil(q - 0.05).toInt().coerceIn(1, 20)
     }
 
     // ---- Cooking times -------------------------------------------------------

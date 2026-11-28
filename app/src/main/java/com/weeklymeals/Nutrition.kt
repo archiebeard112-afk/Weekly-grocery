@@ -128,6 +128,20 @@ object Nutrition {
         "molasses" to N(290.0, 337.0), "corn syrup" to N(286.0, 328.0), "pectin" to N(325.0, 100.0, pack = 49.0),
         "mixed berr" to N(50.0, 140.0, pack = 454.0), "ice cream" to N(207.0, 132.0, pack = 1420.0),
         "pineapple juice" to N(53.0, 250.0), "bread cubes" to N(265.0, 45.0),
+        // Filled in Nov 2026 so their amounts count toward packages (typical values).
+        "arugula" to N(25.0, 20.0, pack = 142.0), "basil" to N(23.0, 24.0, pack = 20.0), "mint" to N(44.0, 25.0, pack = 21.0),
+        "sage" to N(315.0, 20.0, pack = 21.0), "couscous" to N(376.0, 173.0, pack = 283.0), "polenta" to N(370.0, 160.0, pack = 680.0),
+        "barley" to N(352.0, 200.0, pack = 454.0), "dried cranberr" to N(308.0, 120.0, pack = 170.0), "cranberr" to N(46.0, 100.0, pack = 340.0),
+        "shredded coconut" to N(660.0, 93.0, pack = 198.0), "flaked coconut" to N(660.0, 93.0, pack = 198.0),
+        "preserves" to N(250.0, 320.0, pack = 510.0), "miso" to N(199.0, 275.0, pack = 397.0), "gochujang" to N(200.0, 280.0, pack = 500.0),
+        "harissa" to N(100.0, 260.0, pack = 283.0), "hominy" to N(72.0, 165.0, pack = 439.0), "iceberg" to N(14.0, 72.0, 750.0),
+        "brussels sprout" to N(43.0, 88.0, 20.0, 340.0), "shallot" to N(72.0, 160.0, 45.0), "plantain" to N(122.0, 148.0, 250.0),
+        "ramen noodle" to N(440.0, 60.0, pack = 85.0), "pappardelle" to N(371.0, 100.0, pack = 340.0),
+        "prosciutto" to N(250.0, each = 15.0, pack = 85.0), "andouille" to N(300.0, each = 85.0, pack = 340.0),
+        "crab" to N(83.0, 135.0, pack = 454.0), "scallop" to N(69.0, each = 30.0), "navy beans" to N(337.0, 208.0, pack = 454.0),
+        "coconut water" to N(19.0, 240.0), "dinner roll" to N(290.0, each = 40.0), "tostada" to N(480.0, each = 13.0, pack = 300.0),
+        "ham hock" to N(220.0, each = 450.0), "sauerkraut" to N(19.0, 142.0, pack = 907.0), "japanese curry" to N(510.0, 100.0, pack = 200.0),
+        "dressing mix" to N(300.0, 128.0, pack = 20.0),
     )
 
     /** Each keyword with its pattern compiled once. */
@@ -190,6 +204,17 @@ object Nutrition {
             "tsp" -> (f.cup.takeIf { it > 0 } ?: 150.0) / 48
             "pinch" -> 0.3
             "clove" -> 3.0
+            "g" -> 1.0
+            "kg" -> 1000.0
+            "fl oz" -> (f.cup.takeIf { it > 0 } ?: 240.0) / 8
+            "ml" -> (f.cup.takeIf { it > 0 } ?: 240.0) / 236.6
+            "l" -> (f.cup.takeIf { it > 0 } ?: 240.0) * 4.227
+            "pint" -> (f.cup.takeIf { it > 0 } ?: 150.0) * 2
+            "quart" -> (f.cup.takeIf { it > 0 } ?: 240.0) * 4
+            // A stick of butter is ½ cup.
+            "stick" -> if (Regex("\\b(butter|margarine)\\b").containsMatchIn(i.name.lowercase())) 113.4 else f.each.takeIf { it > 0 } ?: 113.4
+            // A head of garlic is a whole bulb; of lettuce or cauliflower, the whole head.
+            "head" -> if (Regex("\\bgarlic\\b").containsMatchIn(i.name.lowercase())) 50.0 else f.each.takeIf { it > 0 } ?: f.pack.takeIf { it > 0 } ?: return null
             // A slice of a loaf, not the whole loaf.
             "slices", "slice" -> f.each.takeIf { it in 1.0..60.0 } ?: 35.0
             // A can, not a carton: broth's pack is a 32 oz carton, but a can of it is 14.5 oz.

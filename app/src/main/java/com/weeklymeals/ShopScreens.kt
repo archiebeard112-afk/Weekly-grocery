@@ -773,10 +773,11 @@ private fun ShopRow(
             line?.note?.let {
                 Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(start = indent))
             }
-            // Labels on the left; Have it / Use mine and the − 1 + pill on the right.
-            Row(Modifier.padding(start = indent).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            // Labels on their own line (so "Pantry · may be weak" is never cut off), then
+            // Have it / Use mine and the − 1 + pill on the right.
+            if (p?.promo != null || p?.lowStock == true || pantryNote != null || freezerNote != null) {
                 androidx.compose.foundation.layout.FlowRow(
-                    Modifier.weight(1f),
+                    Modifier.padding(start = indent, bottom = 2.dp).fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
@@ -785,6 +786,9 @@ private fun ShopRow(
                     pantryNote?.let { ShopTag(it, Tag.PANTRY) }
                     freezerNote?.let { ShopTag(it, Tag.FREEZER) }
                 }
+            }
+            Row(Modifier.padding(start = indent).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Spacer(Modifier.weight(1f))
                 // Past its date: buy more, or say you're fine using what you have.
                 if (usePantry != null) {
                     TextButton(onClick = usePantry, contentPadding = PaddingValues(horizontal = 8.dp)) {

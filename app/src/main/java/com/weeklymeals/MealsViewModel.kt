@@ -1452,12 +1452,12 @@ class MealsViewModel(app: Application) : AndroidViewModel(app) {
         val from = mutableMapOf<String, MutableSet<String>>()
         for (id in st.week) {
             val r = all[id] ?: continue
-            r.ingredients.forEach { from.getOrPut("${it.name}|${it.u}".lowercase()) { mutableSetOf() } += r.name }
+            r.ingredients.forEach { from.getOrPut(Logic.shopKey(it)) { mutableSetOf() } += r.name }
             st.sides[id]?.let { sideMap[it] }?.takeIf { isStoreSide(it) }?.let { sd ->
                 from.getOrPut("side:${storeSideUpc(sd)}") { mutableSetOf() } += "for ${r.name}"
             }
             st.sides[id]?.let { sideMap[it] }?.let { sd ->
-                sd.ingredients.forEach { from.getOrPut("${it.name}|${it.u}".lowercase()) { mutableSetOf() } += sd.label.substringAfter(" ") }
+                sd.ingredients.forEach { from.getOrPut(Logic.shopKey(it)) { mutableSetOf() } += sd.label.substringAfter(" ") }
             }
         }
         for (m in st.storeMeals) {
