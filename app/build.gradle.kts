@@ -69,4 +69,7 @@ dependencies {
     implementation("io.coil-kt:coil-compose:2.7.0")
     // Google's built-in barcode scanner (no camera permission needed).
     implementation("com.google.android.gms:play-services-code-scanner:16.1.0")
+
+    // Checks for the shopping-list maths (run with ./gradlew testDebugUnitTest).
+    testImplementation("junit:junit:4.13.2")
 }
