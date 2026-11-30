@@ -451,6 +451,7 @@ object KingSoopersStyle {
         [class*="AdSlot" i], [id*="ad-slot" i], [data-testid*="ad-slot" i], iframe[title*="advert" i],
         [class*="SmartBanner" i], [class*="AppBanner" i], [id*="survey" i], [class*="Survey" i],
         [class*="ScrollToTop" i], [aria-label*="back to top" i], [aria-label*="scroll to top" i],
+        nav[aria-label*="breadcrumb" i], [class*="Breadcrumb" i], [data-testid*="breadcrumb" i], [data-qa*="breadcrumb" i],
         .thyme-hide
           { display: none !important; }
         html, body, button, input, select, textarea
@@ -547,6 +548,37 @@ object KingSoopersStyle {
                     if (r.width >= window.innerWidth * 0.9) { n.classList.add('thyme-hide'); break; }
                   }
                 }
+              }
+              // Promo boxes above the coupons: the "Here to Save?" card (found by its heading)
+              // and wide picture banners like "This Week's Top Deals". Coupon cards stay.
+              var heads = document.querySelectorAll('h1, h2, h3, h4, p, span, div');
+              for (var h = 0; h < heads.length; h++) {
+                var el = heads[h];
+                if (el.children.length > 2) continue;
+                var ht = (el.innerText || '').trim();
+                if (!/^(Here to Save|Ways to Save|This Week.s Top Deals)/i.test(ht)) continue;
+                var box = null;
+                for (var m = el; m && m !== document.body; m = m.parentElement) {
+                  var mr = m.getBoundingClientRect();
+                  if (mr.height > 520 || m.querySelector('input')) break;
+                  if (mr.width >= window.innerWidth * 0.8) box = m;
+                }
+                if (box) box.classList.add('thyme-hide');
+              }
+              var imgs = document.querySelectorAll('img');
+              for (var q = 0; q < imgs.length; q++) {
+                var im = imgs[q];
+                var ir = im.getBoundingClientRect();
+                var wide = ir.width >= window.innerWidth * 0.7 && ir.height > 0 && ir.width / ir.height > 2.2;
+                var deal = /top deals|weekly ad|ways to save|banner|promo/i.test((im.alt || '') + ' ' + (im.src || ''));
+                if (!wide && !deal) continue;
+                var holder = im;
+                for (var u = im.parentElement; u && u !== document.body; u = u.parentElement) {
+                  var ur = u.getBoundingClientRect();
+                  if (ur.height > ir.height + 60 || u.querySelector('button, input')) break;
+                  holder = u;
+                }
+                holder.classList.add('thyme-hide');
               }
             }
             if (window.ThymeTable) {
