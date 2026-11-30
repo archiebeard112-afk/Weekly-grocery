@@ -294,6 +294,7 @@ class OpenKingSoopers : ActivityResultContract<KsPage, KsOutcome>() {
 object KingSoopers {
     private const val PREFS = "king_soopers_browser"
     private const val BLOCKED_UNTIL = "blocked_until"
+    private const val TRY_BUILT_IN = "try_built_in"
     private const val WEEK = 7L * 24 * 60 * 60 * 1000
 
     /** Their bot check answers with a bare "Access Denied" page. */
@@ -319,17 +320,24 @@ object KingSoopers {
 
     /** You chose Chrome (where you're already signed in): keep using it for these pages. */
     fun rememberChrome(ctx: Context) {
-        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-            .putLong(BLOCKED_UNTIL, Long.MAX_VALUE).apply()
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(TRY_BUILT_IN).apply()
     }
 
-    /** Back to trying the restyled built-in browser first. */
+    /** Opt back in to the restyled built-in view (King Soopers often refuses sign-in there). */
     fun forgetChrome(ctx: Context) {
-        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(BLOCKED_UNTIL).apply()
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putBoolean(TRY_BUILT_IN, true).remove(BLOCKED_UNTIL).apply()
     }
 
-    fun useChrome(ctx: Context): Boolean =
-        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getLong(BLOCKED_UNTIL, 0L) > System.currentTimeMillis()
+    /**
+     * Chrome by default: King Soopers won't let you sign in inside an app's own browser, and
+     * Chrome already has you signed in. The built-in view is used only if you opt back in
+     * (and isn't blocked right now).
+     */
+    fun useChrome(ctx: Context): Boolean {
+        val p = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        return !p.getBoolean(TRY_BUILT_IN, false) || p.getLong(BLOCKED_UNTIL, 0L) > System.currentTimeMillis()
+    }
 
     fun rememberBlocked(ctx: Context) {
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()

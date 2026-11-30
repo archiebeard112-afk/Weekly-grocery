@@ -115,7 +115,7 @@ fun ShopReceiptScreen(vm: MealsViewModel, receipt: ShopReceipt, listState: LazyL
                             )
                             if (KingSoopers.useChrome(ctx)) {
                                 DropdownMenuItem(
-                                    text = { Text("Use the app's King Soopers view again") },
+                                    text = { Text("Try the app's own King Soopers view") },
                                     onClick = { KingSoopers.forgetChrome(ctx); menu = false },
                                 )
                             }
