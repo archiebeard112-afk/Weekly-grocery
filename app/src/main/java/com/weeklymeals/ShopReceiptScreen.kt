@@ -63,6 +63,9 @@ private val ReceiptRule = Color(0xFFB9BBB2)
 /** "Mon, Nov 30 · 4:20 PM" */
 fun receiptTime(millis: Long): String = SimpleDateFormat("EEE, MMM d · h:mm a", Locale.US).format(Date(millis))
 
+/** Short form for the header line (the receipt is this week's, so the weekday is enough): "Mon 1:15 PM". */
+fun receiptTimeShort(millis: Long): String = SimpleDateFormat("EEE h:mm a", Locale.US).format(Date(millis))
+
 /**
  * The Shop tab after Add to cart: exactly what went to the King Soopers cart this week, by aisle,
  * frozen until Finish week (nothing is looked up again). The ⋮ menu can open the list to shop for more.
@@ -89,49 +92,12 @@ fun ShopReceiptScreen(vm: MealsViewModel, receipt: ShopReceipt, listState: LazyL
         ) {
             item(key = "r_header") {
                 val n = receipt.count
-                val sent = if (receipt.updatedAt > receipt.sentAt) "Updated ${receiptTime(receipt.updatedAt)}" else "Sent ${receiptTime(receipt.sentAt)}"
+                val sent = if (receipt.updatedAt > receipt.sentAt) "Updated ${receiptTimeShort(receipt.updatedAt)}" else "Sent ${receiptTimeShort(receipt.sentAt)}"
                 PageHeader(
                     "Receipt", if (ordered) "Ordered" else "In your cart",
-                    sub = if (ordered) "Ordered ${receiptTime(receipt.orderedAt)} · $n item${if (n == 1) "" else "s"}"
+                    sub = if (ordered) "Ordered ${receiptTimeShort(receipt.orderedAt)} · $n item${if (n == 1) "" else "s"}"
                     else "$sent · $n item${if (n == 1) "" else "s"}",
-                ) {
-                    Box {
-                        IconButton(
-                            onClick = { menu = true },
-                            modifier = Modifier.size(40.dp).clip(Radius.Pill).background(MaterialTheme.colorScheme.surfaceContainer),
-                        ) { Icon(Icons.Filled.MoreVert, "More") }
-                        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                            DropdownMenuItem(
-                                text = { Text("Shop for more items") },
-                                onClick = { vm.setShopMore(true); menu = false },
-                            )
-                            DropdownMenuItem(
-                                text = { Text("Coupons") },
-                                onClick = { openKingSoopersCoupons(ctx); menu = false },
-                            )
-                            DropdownMenuItem(
-                                text = { Text("Check out on King Soopers") },
-                                onClick = { checkout.launch(KsPage.Checkout); menu = false },
-                            )
-                            if (KingSoopers.useChrome(ctx)) {
-                                DropdownMenuItem(
-                                    text = { Text("Use the app's King Soopers view again") },
-                                    onClick = { KingSoopers.forgetChrome(ctx); menu = false },
-                                )
-                            }
-                            if (ordered) {
-                                DropdownMenuItem(
-                                    text = { Text("Mark as not ordered") },
-                                    onClick = { vm.markOrdered(false); menu = false },
-                                )
-                            }
-                            DropdownMenuItem(
-                                text = { Text("Clear receipt (back to the list)") },
-                                onClick = { vm.clearReceipt(); menu = false },
-                            )
-                        }
-                    }
-                }
+                )
                 Row(
                     Modifier.fillMaxWidth().padding(top = Space.M).clip(RoundedCornerShape(14.dp))
                         .background(MaterialTheme.colorScheme.surfaceContainer).padding(horizontal = 12.dp, vertical = 10.dp),
@@ -146,7 +112,41 @@ fun ShopReceiptScreen(vm: MealsViewModel, receipt: ShopReceipt, listState: LazyL
                             append(" on the Week tab to start a new list.")
                         },
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f),
                     )
+                    // ⋮ lives here (not beside the title) so "In your cart" and the sent time get the full width.
+                    Spacer(Modifier.width(8.dp))
+                    Box {
+                        IconButton(
+                            onClick = { menu = true },
+                            modifier = Modifier.size(40.dp).clip(Radius.Pill).background(MaterialTheme.colorScheme.surfaceContainerHigh),
+                        ) { Icon(Icons.Filled.MoreVert, "More") }
+                        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                            DropdownMenuItem(
+                                text = { Text("Shop for more items") },
+                                onClick = { vm.setShopMore(true); menu = false },
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Coupons") },
+                                onClick = { openKingSoopersCoupons(ctx); menu = false },
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Check out on King Soopers") },
+                                onClick = { checkout.launch(KsPage.Checkout); menu = false },
+                            )
+                            KingSoopersWhereItem { menu = false }
+                            if (ordered) {
+                                DropdownMenuItem(
+                                    text = { Text("Mark as not ordered") },
+                                    onClick = { vm.markOrdered(false); menu = false },
+                                )
+                            }
+                            DropdownMenuItem(
+                                text = { Text("Clear receipt (back to the list)") },
+                                onClick = { vm.clearReceipt(); menu = false },
+                            )
+                        }
+                    }
                 }
             }
             if (ask && !ordered) {
@@ -304,4 +304,15 @@ fun CouponsButton() {
             tint = Look.Lime, modifier = Modifier.size(22.dp),
         )
     }
+}
+
+/** A menu row that switches King Soopers checkout and coupons between the app's own view and Chrome. */
+@Composable
+fun KingSoopersWhereItem(onDone: () -> Unit) {
+    val ctx = LocalContext.current
+    val chrome = KingSoopers.useChrome(ctx)
+    DropdownMenuItem(
+        text = { Text(if (chrome) "Open King Soopers in the app" else "Open King Soopers in Chrome") },
+        onClick = { KingSoopers.setChrome(ctx, !chrome); onDone() },
+    )
 }

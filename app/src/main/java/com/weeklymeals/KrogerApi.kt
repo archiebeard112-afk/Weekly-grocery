@@ -42,7 +42,7 @@ data class TokenResult(val accessToken: String, val refreshToken: String, val ex
 
 data class StoreResult(val id: String, val name: String)
 
-class KrogerException(message: String) : Exception(message)
+class KrogerException(message: String, val code: Int = 0) : Exception(message)
 
 /** Thin wrapper around the public Kroger API (King Soopers is a Kroger brand). */
 class KrogerApi {
@@ -61,7 +61,7 @@ class KrogerApi {
         http.newCall(req).execute().use { resp ->
             val body = resp.body?.string().orEmpty()
             if (!resp.isSuccessful) {
-                throw KrogerException("Kroger said ${resp.code}: ${body.take(200)}")
+                throw KrogerException("Kroger said ${resp.code}: ${body.take(200)}", resp.code)
             }
             return body
         }
@@ -210,20 +210,51 @@ class KrogerApi {
         return out
     }
 
-    /** Adds products to the signed-in user's King Soopers cart. */
-    suspend fun addToCart(userToken: String, items: List<Pair<String, Int>>) =
+    private fun putCart(userToken: String, items: List<Pair<String, Int>>) {
+        val arr = JSONArray()
+        items.forEach { (upc, qty) -> arr.put(JSONObject().put("upc", upc).put("quantity", qty)) }
+        val body = JSONObject().put("items", arr).toString().toRequestBody("application/json".toMediaType())
+        val req = Request.Builder().url("$BASE/cart/add")
+            .header("Authorization", "Bearer $userToken")
+            .header("Accept", "application/json")
+            .put(body).build()
+        call(req)
+    }
+
+    /**
+     * Adds products to the signed-in user's King Soopers cart. Returns the UPCs Kroger wouldn't take.
+     * The same product twice is sent once with the quantities added up. If Kroger's cart service
+     * errors on the whole list (a 500 such as CART-ADD-4002), it tries once more, then adds the items
+     * one at a time so one bad product doesn't block the rest.
+     */
+    suspend fun addToCart(userToken: String, items: List<Pair<String, Int>>): List<String> =
         withContext(Dispatchers.IO) {
-            val arr = JSONArray()
-            items.forEach { (upc, qty) ->
-                arr.put(JSONObject().put("upc", upc).put("quantity", qty))
+            val merged = items.filter { it.first.isNotBlank() && it.second > 0 }
+                .groupBy { it.first }.map { (upc, l) -> upc to l.sumOf { it.second } }
+            try {
+                putCart(userToken, merged)
+                return@withContext emptyList<String>()
+            } catch (e: KrogerException) {
+                if (e.code < 500) throw e
             }
-            val body = JSONObject().put("items", arr).toString()
-                .toRequestBody("application/json".toMediaType())
-            val req = Request.Builder().url("$BASE/cart/add")
-                .header("Authorization", "Bearer $userToken")
-                .header("Accept", "application/json")
-                .put(body).build()
-            call(req)
-            Unit
+            kotlinx.coroutines.delay(1500)
+            try {
+                putCart(userToken, merged)
+                return@withContext emptyList<String>()
+            } catch (e: KrogerException) {
+                if (e.code < 500) throw e
+            }
+            val failed = mutableListOf<String>()
+            var lastError: KrogerException? = null
+            merged.forEach { item ->
+                try {
+                    putCart(userToken, listOf(item))
+                } catch (e: KrogerException) {
+                    if (e.code in 400..499 && e.code != 400 && e.code != 404) throw e
+                    failed += item.first; lastError = e
+                }
+            }
+            if (failed.size == merged.size) throw lastError ?: KrogerException("Kroger's cart isn't working right now. Try again in a few minutes.")
+            failed
         }
 }

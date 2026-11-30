@@ -2410,7 +2410,9 @@ class MealsViewModel(app: Application) : AndroidViewModel(app) {
                     message.value = "Sign in to King Soopers first (Settings)"
                     return@launch
                 }
-                api.addToCart(token, chosen.map { it.product!!.upc to it.quantity })
+                val failedUpcs = api.addToCart(token, chosen.map { it.product!!.upc to it.quantity }).toSet()
+                val missed = chosen.filter { it.product!!.upc in failedUpcs }
+                val chosen = chosen.filter { it.product!!.upc !in failedUpcs }
                 store.update { s ->
                     val newChoices = chosen.associate {
                         val p = it.product!!
@@ -2445,8 +2447,13 @@ class MealsViewModel(app: Application) : AndroidViewModel(app) {
                         receipt = receipt, shopMore = false,
                     )
                 }
-                message.value = "Added ${chosen.size} items to your King Soopers cart"
+                message.value = if (missed.isEmpty()) "Added ${chosen.size} items to your King Soopers cart"
+                else "Added ${chosen.size} items. King Soopers wouldn't take: " +
+                    missed.joinToString(", ") { it.term.replaceFirstChar { c -> c.uppercase() } } + ". Try those again later."
                 openCart.value = true
+            } catch (e: KrogerException) {
+                message.value = if (e.code >= 500) "King Soopers' cart service is having trouble right now (error ${e.code}). Nothing was added. Try again in a few minutes."
+                else e.message ?: "Could not add to cart"
             } catch (e: Exception) {
                 message.value = e.message ?: "Could not add to cart"
             } finally {
