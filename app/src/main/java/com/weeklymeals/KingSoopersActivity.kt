@@ -485,7 +485,15 @@ object KingSoopersStyle {
           { font-size: 14px !important; line-height: 1.3 !important; font-weight: 700 !important; margin: 0 0 4px !important;
             white-space: normal !important; overflow: visible !important; text-overflow: clip !important;
             -webkit-line-clamp: unset !important; font-family: Roboto, system-ui, sans-serif !important; }
-        html body .CouponCard-Description { display: none !important; }
+        html body .CouponCard-heading * { vertical-align: baseline !important; position: static !important; top: auto !important; }
+        html body .CouponCard-heading .thyme-cents::before { content: "."; }
+        html body .CouponCard-Description { display: block !important; text-align: left !important; padding: 0 !important; margin: 0 0 4px !important;
+          min-height: 0 !important; height: auto !important; background: transparent !important; border: 0 !important; }
+        html body .CouponCard-Description, html body .CouponCard-Description *
+          { font-size: 13px !important; line-height: 1.3 !important; font-weight: 500 !important; white-space: normal !important;
+            overflow: visible !important; text-overflow: clip !important; -webkit-line-clamp: unset !important; text-decoration: none !important;
+            font-family: Roboto, system-ui, sans-serif !important; }
+        html body .CouponCard-Description.thyme-dupe { display: none !important; }
         html body .CouponCard-Info [class*="CouponExpiration"], html body .CouponCard-Info [class*="CouponExpiration"] ~ span
           { font-size: 12px !important; line-height: 1.3 !important; }
         html body .ButtonFeedback-empty { display: none !important; }
@@ -607,6 +615,23 @@ object KingSoopersStyle {
                       k2.classList.add('thyme-coupon');
                       var t2 = k2.querySelector('h1, h2, h3, h4, [class*="title" i], [class*="Title"]');
                       if (t2) t2.classList.add('thyme-title');
+                    }
+                    // Their deal cards put the price in the heading and the product name in the description;
+                    // other cards repeat the heading there. Show the description only when it adds the name,
+                    // and mark the cents so "$4 99" reads "$4.99".
+                    var cardBox = k2.closest('.CouponCardNew') || k2;
+                    var hd = cardBox.querySelector('.CouponCard-heading');
+                    var ds = cardBox.querySelector('.CouponCard-Description');
+                    if (hd && ds) {
+                      var norm = function (x) { return (x || '').replace(/\s+/g, ' ').trim().toLowerCase(); };
+                      var ht2 = norm(hd.textContent), dt2 = norm(ds.textContent);
+                      ds.classList.toggle('thyme-dupe', !dt2 || ht2 === dt2 || ht2.indexOf(dt2) === 0 || dt2.indexOf(ht2) === 0);
+                    }
+                    if (hd && /^\s*\$\s*\d+\s*\d\d\s*$/.test(hd.textContent || '') && !hd.querySelector('.thyme-cents')) {
+                      var hk = hd.querySelectorAll('*');
+                      for (var hz = hk.length - 1; hz >= 0; hz--) {
+                        if (hk[hz].children.length === 0 && /^\d\d$/.test((hk[hz].textContent || '').trim())) { hk[hz].classList.add('thyme-cents'); break; }
+                      }
                     }
                     clips[c].classList.toggle('thyme-clipped', /^(Unclip|Clipped)$/i.test((clips[c].innerText || '').trim()));
                     break;
