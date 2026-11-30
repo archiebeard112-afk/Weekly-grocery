@@ -241,7 +241,7 @@ fun ShopScreen(vm: MealsViewModel, st: UserState, listState: LazyListState, open
                 } else PageHeader(
                     "Shopping list", "${toBuy.size} item${if (toBuy.size == 1) "" else "s"}",
                     sub = if (parts.isEmpty()) "Nothing yet" else parts.joinToString(" · "),
-                ) { CouponsButton() }
+                )
                 val add = { vm.addExtraItem(newItem); newItem = ""; focus.clearFocus() }
                 // Slim rounded bar, same as the Search bar on Browse and Favorites; the ⋮ menu beside it.
                 Row(Modifier.fillMaxWidth().padding(top = Space.M), verticalAlignment = Alignment.CenterVertically) {
@@ -252,6 +252,8 @@ fun ShopScreen(vm: MealsViewModel, st: UserState, listState: LazyListState, open
                         icon = Icons.Filled.Add,
                         onDone = { add() },
                     )
+                    Spacer(Modifier.width(Space.S))
+                    CouponsButton()
                     Spacer(Modifier.width(Space.S))
                     Box {
                         IconButton(
