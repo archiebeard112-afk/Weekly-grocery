@@ -481,6 +481,34 @@ object KingSoopersStyle {
             }
             return best;
           }
+          // Their sign-in form was on the page but not showing: force it (and its boxes) to draw,
+          // readable dark text on white, and move anything covering it out of the way.
+          var signInCss = ':root{color-scheme:only light !important}' +
+            'body{background:#fff !important;color:#111 !important}' +
+            'input,select,textarea,label,button{opacity:1 !important;visibility:visible !important}' +
+            'input[type=text],input[type=email],input[type=password],input[type=tel]{color:#111 !important;background:#fff !important;border:1px solid #767676 !important;min-height:44px}';
+          function showSignInForm() {
+            if (!document.getElementById('thyme-signin')) {
+              var st = document.createElement('style');
+              st.id = 'thyme-signin'; st.textContent = signInCss;
+              (document.head || document.documentElement).appendChild(st);
+            }
+            var pw = document.querySelector('input[type=password]');
+            for (var n = pw; n && n !== document.documentElement; n = n.parentElement) {
+              var cs = getComputedStyle(n);
+              if (parseFloat(cs.opacity) < 0.99) n.style.setProperty('opacity', '1', 'important');
+              if (cs.visibility === 'hidden') n.style.setProperty('visibility', 'visible', 'important');
+              if (cs.transform && cs.transform !== 'none') n.style.setProperty('transform', 'none', 'important');
+            }
+            if (pw) {
+              var r = pw.getBoundingClientRect();
+              var top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+              if (top && top !== pw && !pw.contains(top) && !top.contains(pw)) {
+                top.style.setProperty('pointer-events', 'none', 'important');
+                top.style.setProperty('opacity', '0', 'important');
+              }
+            }
+          }
           function tidy() {
             signIn = /(^|\.)(login|auth|signin)\./i.test(location.hostname) || /signin|sign-in|login|^\/auth/i.test(location.pathname);
             if (signIn) {
@@ -488,6 +516,7 @@ object KingSoopersStyle {
               if (old) old.remove();
               var hidden = document.querySelectorAll('.thyme-hide');
               for (var k = 0; k < hidden.length; k++) hidden[k].classList.remove('thyme-hide');
+              showSignInForm();
               if (window.ThymeTable) window.ThymeTable.signedOut(true);
               return;
             }
@@ -536,7 +565,24 @@ object KingSoopersStyle {
           return 'ready=' + document.readyState + ' elements=' + document.getElementsByTagName('*').length +
             ' textChars=' + (b ? b.innerText.length : 0) + ' inputs=[' + types.join(',') + ']' +
             ' iframes=[' + fh.join(',') + '] scripts=' + document.scripts.length +
-            ' ourStyle=' + !!document.getElementById('thyme-table-style');
+            ' ourStyle=' + !!document.getElementById('thyme-table-style') +
+            ' signInFix=' + !!document.getElementById('thyme-signin') +
+            ' dark=' + (window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches) +
+            ' height=' + (b ? b.scrollHeight : 0) + '/' + window.innerHeight + pwInfo();
+          function pwInfo() {
+            var pw = document.querySelector('input[type=password]');
+            if (!pw) return ' pw=none';
+            var r = pw.getBoundingClientRect();
+            var chain = [];
+            for (var n = pw, i = 0; n && i < 7; n = n.parentElement, i++) {
+              var cs = getComputedStyle(n);
+              chain.push(n.tagName.toLowerCase() + (n.id ? '#' + n.id : '') + '{op' + cs.opacity + ' vis:' + cs.visibility + ' col:' + cs.color + ' bg:' + cs.backgroundColor + '}');
+            }
+            var top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+            return ' pw@' + Math.round(r.left) + ',' + Math.round(r.top) + ' ' + Math.round(r.width) + 'x' + Math.round(r.height) +
+              ' onTop=' + (top ? top.tagName.toLowerCase() + (top.id ? '#' + top.id : '') + '.' + String(top.className).slice(0, 40) : 'none') +
+              ' chain=' + chain.join(' < ');
+          }
         })();
     """.trimIndent()
 
