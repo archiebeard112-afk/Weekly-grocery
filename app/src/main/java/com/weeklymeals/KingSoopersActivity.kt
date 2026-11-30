@@ -465,7 +465,7 @@ object KingSoopersStyle {
         /* Coupons as two-column tiles (Archie's pick "C"), using King Soopers' own card class names:
            picture on top, the name once (their description repeats it), end date, then a full-width Clip.
            Colors stay dark or lime text only: the phone's dark mode turns light fills (like a lime button) dark green. */
-        html body .thyme-grid { display: grid !important; grid-template-columns: 1fr 1fr !important; gap: 10px !important;
+        html body .thyme-grid { display: grid !important; width: 100% !important; margin-left: 0 !important; margin-right: 0 !important; box-sizing: border-box !important; grid-template-columns: 1fr 1fr !important; gap: 10px !important;
           align-items: stretch !important; list-style: none !important; padding-left: 0 !important; padding-right: 0 !important; }
         html body .thyme-grid > * { width: auto !important; max-width: none !important; min-width: 0 !important; margin: 0 !important;
           flex: none !important; padding: 0 !important; }
@@ -489,7 +489,7 @@ object KingSoopersStyle {
         html body .CouponCard-Info [class*="CouponExpiration"], html body .CouponCard-Info [class*="CouponExpiration"] ~ span
           { font-size: 12px !important; line-height: 1.3 !important; }
         html body .ButtonFeedback-empty { display: none !important; }
-        html body .CouponCard-ButtonSection { height: auto !important; margin-top: auto !important; padding-top: 8px !important;
+        html body .CouponCard-ButtonSection { height: auto !important; width: 100% !important; align-self: stretch !important; align-items: stretch !important; margin-top: auto !important; padding-top: 8px !important;
           flex-direction: column !important; gap: 6px !important; }
         html body .CouponCard-ButtonSection button { position: static !important; width: 100% !important; min-height: 40px !important;
           height: 40px !important; margin: 0 !important; padding: 0 8px !important; justify-content: center !important;
