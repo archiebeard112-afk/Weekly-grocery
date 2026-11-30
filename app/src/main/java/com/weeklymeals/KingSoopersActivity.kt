@@ -732,7 +732,21 @@ object KingSoopersStyle {
             ' ourStyle=' + !!document.getElementById('thyme-table-style') +
             ' signInFix=' + !!document.getElementById('thyme-signin') +
             ' dark=' + (window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches) +
-            ' height=' + (b ? b.scrollHeight : 0) + '/' + window.innerHeight + pwInfo() + cardInfo();
+            ' height=' + (b ? b.scrollHeight : 0) + '/' + window.innerHeight + pwInfo() + cardInfo() + buttonsInfo();
+          // Checkout / continue buttons on the page, and whether our tidy-up hid them.
+          function buttonsInfo() {
+            var out = [];
+            var bs = document.querySelectorAll('button, a, [role="button"]');
+            for (var i = 0; i < bs.length && out.length < 12; i++) {
+              var t = (bs[i].innerText || '').trim().replace(/\s+/g, ' ');
+              if (!/check ?out|continue|place order|reserve|delivery|pickup/i.test(t) || t.length > 60) continue;
+              var hid = bs[i].closest('.thyme-hide');
+              var r = bs[i].getBoundingClientRect();
+              out.push('"' + t + '" ' + Math.round(r.width) + 'x' + Math.round(r.height) + '@' + Math.round(r.top + window.scrollY) +
+                (hid ? ' HIDDEN-BY-APP(' + hid.tagName.toLowerCase() + '.' + String(hid.className).slice(0, 50) + ')' : ''));
+            }
+            return '\nbuttons: ' + (out.length ? out.join(' | ') : 'none');
+          }
           // The shape of one coupon card (tags, classes, short text), to restyle the cards to fit the app.
           function cardInfo() {
             var card = document.querySelector('.thyme-coupon');
