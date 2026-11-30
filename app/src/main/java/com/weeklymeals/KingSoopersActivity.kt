@@ -128,14 +128,6 @@ class KingSoopersActivity : ComponentActivity() {
                                     onClick = { menu = false; toggleDesktop() },
                                 )
                                 DropdownMenuItem(
-                                    text = { Text(if (plain) "Tidy up the page again" else "Show the page as King Soopers made it") },
-                                    onClick = {
-                                        menu = false
-                                        plain = !plain
-                                        web?.let { w -> if (plain) w.evaluateJavascript(KingSoopersStyle.UNDO, null) else w.reload() }
-                                    },
-                                )
-                                DropdownMenuItem(
                                     text = { Text("Send details to Claude") },
                                     onClick = { menu = false; copyDetails() },
                                 )
@@ -528,6 +520,7 @@ object KingSoopersStyle {
         (function () {
           var id = 'thyme-table-style';
           var css = ${org.json.JSONObject.quote(css)};
+          var RESTYLE = false;
           var coupons = location.pathname.indexOf('/savings') === 0;
           var signIn = /(^|\.)(login|auth|signin)\./i.test(location.hostname) || /signin|sign-in|login|^\/auth/i.test(location.pathname);
           function topBar(el) {
@@ -610,6 +603,16 @@ object KingSoopersStyle {
               for (var k = 0; k < hidden.length; k++) hidden[k].classList.remove('thyme-hide');
               showSignInForm();
               if (window.ThymeTable) window.ThymeTable.signedOut(true);
+              return;
+            }
+            // Archie's choice (2026-11-30): King Soopers' own mobile page, just in dark mode. The tidy-up below
+            // (hidden banners, coupon tiles) stays here switched off, in case we want parts of it back.
+            if (!RESTYLE) {
+              var leftover = document.getElementById(id); if (leftover) leftover.remove();
+              if (window.ThymeTable) {
+                var t0 = document.body ? document.body.innerText : '';
+                window.ThymeTable.signedOut(/Sign In To Clip|Sign in to clip|Sign In to Check ?out/.test(t0));
+              }
               return;
             }
             if (!document.getElementById(id)) {
