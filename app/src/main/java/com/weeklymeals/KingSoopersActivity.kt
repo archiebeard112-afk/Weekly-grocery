@@ -462,16 +462,34 @@ object KingSoopersStyle {
         input, select, textarea { border-radius: 12px !important; }
         [class*="Card" i] { border-radius: 16px !important; }
         body { padding-top: 0 !important; }
-        .thyme-coupon { padding: 12px 14px !important; min-height: 0 !important; height: auto !important; }
-        .thyme-coupon * { min-height: 0 !important; }
+        /* Coupons as two-column tiles (Archie's pick "C"): picture and savings on top, name, then a full-width Clip. */
+        .thyme-grid { display: grid !important; grid-template-columns: 1fr 1fr !important; gap: 10px !important;
+          padding: 0 12px !important; margin: 0 !important; list-style: none !important; }
+        .thyme-grid > * { width: auto !important; max-width: none !important; min-width: 0 !important; margin: 0 !important;
+          padding: 0 !important; flex: none !important; grid-column: auto !important; }
+        .thyme-coupon { display: flex !important; flex-direction: column !important; align-items: stretch !important; gap: 6px !important;
+          padding: 12px !important; min-height: 0 !important; height: 100% !important; width: auto !important; box-sizing: border-box !important;
+          border-radius: 16px !important; border: 0 !important; box-shadow: none !important; background: #1A1D1A !important; color: #F4F3EE !important; }
+        .thyme-coupon * { min-height: 0 !important; max-width: 100% !important; }
+        .thyme-coupon div, .thyme-coupon section, .thyme-coupon article
+          { flex-direction: column !important; align-items: stretch !important; flex-wrap: nowrap !important; width: auto !important; }
         .thyme-coupon h1, .thyme-coupon h2, .thyme-coupon h3, .thyme-coupon h4, .thyme-coupon p,
         .thyme-coupon span, .thyme-coupon div, .thyme-coupon a
-          { font-size: 15px !important; line-height: 1.3 !important; white-space: normal !important;
-            text-overflow: clip !important; -webkit-line-clamp: unset !important; overflow-wrap: anywhere; }
-        .thyme-coupon .thyme-title { font-size: 17px !important; font-weight: 700 !important; overflow: visible !important; }
-        .thyme-coupon img { max-width: 88px !important; max-height: 88px !important; width: auto !important; height: auto !important; }
+          { font-size: 12px !important; line-height: 1.3 !important; white-space: normal !important; color: #A3A89F !important;
+            text-overflow: clip !important; -webkit-line-clamp: unset !important; overflow-wrap: anywhere; text-align: left !important; }
+        .thyme-coupon .thyme-title { font-size: 14px !important; font-weight: 600 !important; color: #F4F3EE !important; overflow: visible !important; }
+        .thyme-coupon .thyme-save { font-size: 20px !important; font-weight: 800 !important; color: #D4F25A !important; line-height: 1.05 !important; }
+        .thyme-coupon .thyme-dupe { display: none !important; }
+        .thyme-coupon img { width: 48px !important; height: 48px !important; max-width: 48px !important; object-fit: contain !important;
+          border-radius: 10px !important; background: #fff !important; align-self: flex-start !important; }
         .thyme-coupon button, .thyme-coupon a[role="button"]
-          { min-height: 44px !important; height: auto !important; padding: 8px 16px !important; font-size: 15px !important; }
+          { width: 100% !important; min-height: 40px !important; height: auto !important; margin-top: auto !important; padding: 8px 12px !important;
+            font-size: 14px !important; font-weight: 700 !important; border-radius: 999px !important; justify-content: center !important;
+            background: #D4F25A !important; color: #0F110F !important; border: 0 !important; }
+        .thyme-coupon button *, .thyme-coupon a[role="button"] * { color: #0F110F !important; font-size: 14px !important; }
+        .thyme-coupon .thyme-clipped, .thyme-coupon .thyme-clipped *
+          { background: transparent !important; color: #D4F25A !important; border: 1px solid #D4F25A !important; }
+        .thyme-coupon .thyme-clipped * { border: 0 !important; }
     """.trimIndent()
 
     // The style sheet, plus two jobs the style sheet can't do by name:
@@ -580,6 +598,25 @@ object KingSoopersStyle {
                       k2.classList.add('thyme-coupon');
                       var t2 = k2.querySelector('h1, h2, h3, h4, [class*="title" i], [class*="Title"]');
                       if (t2) t2.classList.add('thyme-title');
+                    }
+                    var bt = (clips[c].innerText || '').trim();
+                    clips[c].classList.toggle('thyme-clipped', /^(Unclip|Clipped)$/i.test(bt));
+                    // Show the product name once: hide text that repeats the title, and make the savings big and lime.
+                    var tt = k2.querySelector('.thyme-title');
+                    var tTxt = tt ? (tt.innerText || '').trim().toLowerCase() : '';
+                    var leaves = k2.querySelectorAll('p, span, div, h1, h2, h3, h4');
+                    for (var lv = 0; lv < leaves.length; lv++) {
+                      var L = leaves[lv];
+                      if (L.children.length > 1 || L === tt || L.contains(clips[c])) continue;
+                      var lt = (L.innerText || '').trim();
+                      if (!lt) continue;
+                      if (tTxt && !L.contains(tt) && !tt.contains(L) && lt.toLowerCase() === tTxt) L.classList.add('thyme-dupe');
+                      else if (/^(Save )?(\$\d+(\.\d\d)?|\d+%|\d+¢)( off)?/i.test(lt) && lt.length < 30) L.classList.add('thyme-save');
+                    }
+                    // Lay the cards out two to a row: the box whose parent holds several cards is one cell.
+                    for (var cell = k2; cell.parentElement && cell.parentElement !== document.body; cell = cell.parentElement) {
+                      if (isPage(cell.parentElement)) break;
+                      if (cell.parentElement.querySelectorAll('.thyme-coupon').length >= 2) { cell.parentElement.classList.add('thyme-grid'); break; }
                     }
                     break;
                   }
