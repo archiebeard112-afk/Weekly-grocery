@@ -461,6 +461,16 @@ object KingSoopersStyle {
         input, select, textarea { border-radius: 12px !important; }
         [class*="Card" i] { border-radius: 16px !important; }
         body { padding-top: 0 !important; }
+        .thyme-coupon { padding: 12px 14px !important; min-height: 0 !important; height: auto !important; }
+        .thyme-coupon * { min-height: 0 !important; }
+        .thyme-coupon h1, .thyme-coupon h2, .thyme-coupon h3, .thyme-coupon h4, .thyme-coupon p,
+        .thyme-coupon span, .thyme-coupon div, .thyme-coupon a
+          { font-size: 15px !important; line-height: 1.3 !important; white-space: normal !important;
+            text-overflow: clip !important; -webkit-line-clamp: unset !important; overflow-wrap: anywhere; }
+        .thyme-coupon .thyme-title { font-size: 17px !important; font-weight: 700 !important; overflow: visible !important; }
+        .thyme-coupon img { max-width: 88px !important; max-height: 88px !important; width: auto !important; height: auto !important; }
+        .thyme-coupon button, .thyme-coupon a[role="button"]
+          { min-height: 44px !important; height: auto !important; padding: 8px 16px !important; font-size: 15px !important; }
     """.trimIndent()
 
     // The style sheet, plus two jobs the style sheet can't do by name:
@@ -546,6 +556,21 @@ object KingSoopersStyle {
                     var r = n.getBoundingClientRect();
                     if (r.height > 180) break;
                     if (r.width >= window.innerWidth * 0.9) { n.classList.add('thyme-hide'); break; }
+                  }
+                }
+              }
+              // Coupon cards: compact, readable text (titles wrap instead of being cut off with "…").
+              var clips = document.querySelectorAll('button, a');
+              for (var c = 0; c < clips.length; c++) {
+                if (!/^(Clip|Unclip|Sign In To Clip|Clipped)$/i.test((clips[c].innerText || '').trim())) continue;
+                for (var k2 = clips[c].parentElement, d = 0; k2 && k2 !== document.body && d < 8; k2 = k2.parentElement, d++) {
+                  if (k2.querySelector('img') && k2.getBoundingClientRect().height < 1100) {
+                    if (!k2.classList.contains('thyme-coupon')) {
+                      k2.classList.add('thyme-coupon');
+                      var t2 = k2.querySelector('h1, h2, h3, h4, [class*="title" i], [class*="Title"]');
+                      if (t2) t2.classList.add('thyme-title');
+                    }
+                    break;
                   }
                 }
               }
