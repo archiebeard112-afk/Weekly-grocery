@@ -63,6 +63,9 @@ private val ReceiptRule = Color(0xFFB9BBB2)
 /** "Mon, Nov 30 · 4:20 PM" */
 fun receiptTime(millis: Long): String = SimpleDateFormat("EEE, MMM d · h:mm a", Locale.US).format(Date(millis))
 
+/** Short form for the header line (the receipt is this week's, so the weekday is enough): "Mon 1:15 PM". */
+fun receiptTimeShort(millis: Long): String = SimpleDateFormat("EEE h:mm a", Locale.US).format(Date(millis))
+
 /**
  * The Shop tab after Add to cart: exactly what went to the King Soopers cart this week, by aisle,
  * frozen until Finish week (nothing is looked up again). The ⋮ menu can open the list to shop for more.
@@ -89,16 +92,34 @@ fun ShopReceiptScreen(vm: MealsViewModel, receipt: ShopReceipt, listState: LazyL
         ) {
             item(key = "r_header") {
                 val n = receipt.count
-                val sent = if (receipt.updatedAt > receipt.sentAt) "Updated ${receiptTime(receipt.updatedAt)}" else "Sent ${receiptTime(receipt.sentAt)}"
+                val sent = if (receipt.updatedAt > receipt.sentAt) "Updated ${receiptTimeShort(receipt.updatedAt)}" else "Sent ${receiptTimeShort(receipt.sentAt)}"
                 PageHeader(
                     "Receipt", if (ordered) "Ordered" else "In your cart",
-                    sub = if (ordered) "Ordered ${receiptTime(receipt.orderedAt)} · $n item${if (n == 1) "" else "s"}"
+                    sub = if (ordered) "Ordered ${receiptTimeShort(receipt.orderedAt)} · $n item${if (n == 1) "" else "s"}"
                     else "$sent · $n item${if (n == 1) "" else "s"}",
+                )
+                Row(
+                    Modifier.fillMaxWidth().padding(top = Space.M).clip(RoundedCornerShape(14.dp))
+                        .background(MaterialTheme.colorScheme.surfaceContainer).padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
+                    Icon(Icons.Filled.Lock, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+                    Spacer(Modifier.width(10.dp))
+                    Text(
+                        buildAnnotatedString {
+                            append("Locked for this week. Tap ")
+                            withStyle(SpanStyle(color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold)) { append("Finish week") }
+                            append(" on the Week tab to start a new list.")
+                        },
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f),
+                    )
+                    // ⋮ lives here (not beside the title) so "In your cart" and the sent time get the full width.
+                    Spacer(Modifier.width(8.dp))
                     Box {
                         IconButton(
                             onClick = { menu = true },
-                            modifier = Modifier.size(40.dp).clip(Radius.Pill).background(MaterialTheme.colorScheme.surfaceContainer),
+                            modifier = Modifier.size(40.dp).clip(Radius.Pill).background(MaterialTheme.colorScheme.surfaceContainerHigh),
                         ) { Icon(Icons.Filled.MoreVert, "More") }
                         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                             DropdownMenuItem(
@@ -126,22 +147,6 @@ fun ShopReceiptScreen(vm: MealsViewModel, receipt: ShopReceipt, listState: LazyL
                             )
                         }
                     }
-                }
-                Row(
-                    Modifier.fillMaxWidth().padding(top = Space.M).clip(RoundedCornerShape(14.dp))
-                        .background(MaterialTheme.colorScheme.surfaceContainer).padding(horizontal = 12.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(Icons.Filled.Lock, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
-                    Spacer(Modifier.width(10.dp))
-                    Text(
-                        buildAnnotatedString {
-                            append("Locked for this week. Tap ")
-                            withStyle(SpanStyle(color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold)) { append("Finish week") }
-                            append(" on the Week tab to start a new list.")
-                        },
-                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
                 }
             }
             if (ask && !ordered) {
