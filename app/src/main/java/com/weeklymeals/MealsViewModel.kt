@@ -1030,8 +1030,15 @@ class MealsViewModel(app: Application) : AndroidViewModel(app) {
         s.copy(sides = if (key == null) s.sides - id else s.sides + (id to key))
     }
 
+    /** Opens the Shop list again (just what isn't on the receipt yet) to add more to the cart. */
+    fun setShopMore(on: Boolean) = edit { it.copy(shopMore = on) }
+
+    /** Drops this week's receipt so the Shop tab is a shopping list again (Finish week does this too). */
+    fun clearReceipt() = edit { it.copy(receipt = null, shopMore = false) }
+
     /** Saves this week to History, then clears it so you can plan the next one. */
-    fun finishWeek() = edit { s0 ->
+    fun finishWeek() = edit { s00 ->
+        val s0 = s00.copy(receipt = null, shopMore = false)
         val s = if (s0.week.isEmpty()) s0 else s0.copy(pantry = binAfterWeek(s0, usedUp(s0)), freezer = freezerAfterWeek(s0))
         if (s.week.isEmpty() && s.snacks.isEmpty() && s.storeMeals.isEmpty()) s else s.copy(
             history = if (s.week.isEmpty() && s.storeMeals.isEmpty()) s.history else
@@ -2356,7 +2363,8 @@ class MealsViewModel(app: Application) : AndroidViewModel(app) {
 
     fun cartLines(st: UserState = state.value): List<CartLine> {
         val m = products.value
-        return shopGroups(st).filter { !isHave(st, it) }.mapNotNull { g -> m[g.term]?.takeIf { it.product != null } }
+        val sent = st.receipt?.terms.orEmpty()
+        return shopGroups(st).filter { !isHave(st, it) && it.term !in sent }.mapNotNull { g -> m[g.term]?.takeIf { it.product != null } }
     }
 
     /** Cart lines that would also top up (or start) a Kitchen item; the pop-up on "Add to cart" lists these. */
@@ -2417,9 +2425,19 @@ class MealsViewModel(app: Application) : AndroidViewModel(app) {
                         val old = bought[term]
                         bought[term] = Bought(old?.name ?: name, (old?.count ?: 0) + lines.sumOf { it.quantity }, now)
                     }
+                    // Freeze what was sent as this week's receipt (added to it when shopping for more).
+                    val aisles = shopGroups(s).associate { it.term to it.aisle }
+                    val sent = chosen.map { l ->
+                        val p = l.product!!
+                        ReceiptLine(l.term, aisles[l.term].orEmpty(), p.upc, p.title, p.size, l.quantity, p.price, p.promo)
+                    }
+                    val old = s.receipt
+                    val receipt = if (old == null) ShopReceipt(now, now, sent)
+                    else old.copy(updatedAt = now, lines = old.lines.filter { o -> sent.none { it.term == o.term } } + sent)
                     s.copy(
                         kroger = s.kroger.copy(choices = s.kroger.choices + newChoices), bought = bought,
                         pantry = refilled(s.pantry, chosen.filter { it.term in kitchenTerms }),
+                        receipt = receipt, shopMore = false,
                     )
                 }
                 message.value = "Added ${chosen.size} items to your King Soopers cart"

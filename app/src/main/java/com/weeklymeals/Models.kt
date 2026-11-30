@@ -156,6 +156,10 @@ data class UserState(
     val skipKitchen: Set<String> = emptySet(),
     /** King Soopers products planned as meals this week (frozen pizza), each on a day. Cleared on Finish week. */
     val storeMeals: List<StoreMeal> = emptyList(),
+    /** What Add to cart sent this week; while set, the Shop tab shows it instead of the list. Cleared on Finish week. */
+    val receipt: ShopReceipt? = null,
+    /** "Shop for more items": the Shop list is open again (only items not on the receipt) to add to it. */
+    val shopMore: Boolean = false,
     /** The last 10 store meals you added, offered again in Browse → King Soopers. */
     val recentStoreMeals: List<StoreMeal> = emptyList(),
     /** Where the Browse search looks: "app", "web" (online recipes) or "store" (King Soopers). */
@@ -303,3 +307,33 @@ data class Bought(
     val count: Int = 1,
     val last: Long = 0L,
 )
+
+/** One product sent to the King Soopers cart, as it was when you tapped Add to cart. */
+@Serializable
+data class ReceiptLine(
+    val term: String,
+    val aisle: String = "",
+    val upc: String = "",
+    val title: String,
+    val size: String = "",
+    val quantity: Int = 1,
+    /** Regular price per package. */
+    val price: Double? = null,
+    /** Sale price per package, when it was on sale. */
+    val promo: Double? = null,
+)
+
+/** This week's Add to cart, frozen: shown on the Shop tab until Finish week. */
+@Serializable
+data class ShopReceipt(
+    /** When the first Add to cart went through (millis). */
+    val sentAt: Long = 0L,
+    /** When the latest one did (same as [sentAt] unless you shopped for more). */
+    val updatedAt: Long = sentAt,
+    val lines: List<ReceiptLine> = emptyList(),
+) {
+    val terms: Set<String> get() = lines.map { it.term }.toSet()
+    val total: Double get() = lines.sumOf { (it.promo ?: it.price ?: 0.0) * it.quantity }
+    val saved: Double get() = lines.sumOf { l -> if (l.promo != null && l.price != null) (l.price - l.promo) * l.quantity else 0.0 }
+    val count: Int get() = lines.size
+}

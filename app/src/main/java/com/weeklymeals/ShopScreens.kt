@@ -102,12 +102,20 @@ import androidx.compose.ui.unit.sp
  */
 @Composable
 fun ShopScreen(vm: MealsViewModel, st: UserState, listState: LazyListState, openSettings: () -> Unit) {
+    // After Add to cart the tab is this week's receipt, frozen until Finish week.
+    val receipt = st.receipt
+    if (receipt != null && !st.shopMore) {
+        ShopReceiptScreen(vm, receipt, listState)
+        return
+    }
+    // Shopping for more: what's already on the receipt stays off the list.
+    val sent = receipt?.terms.orEmpty()
     val ctx = LocalContext.current
     val focus = LocalFocusManager.current
     val products by vm.products.collectAsState()
     val loading by vm.productsLoading.collectAsState()
     val busy by vm.busy.collectAsState()
-    val groups = vm.shopGroups(st)
+    val groups = vm.shopGroups(st).filter { it.term !in sent }
     // The pantry can cover items too: they go to "Already have" unless you chose to buy them anyway.
     val toBuy = groups.filter { !vm.isHave(st, it) }
     val have = groups.filter { vm.isHave(st, it) }
@@ -213,7 +221,24 @@ fun ShopScreen(vm: MealsViewModel, st: UserState, listState: LazyListState, open
                     if (st.pickedStaples.isNotEmpty()) "${st.pickedStaples.size} usual" else null,
                     if (st.extraItems.isNotEmpty()) "${st.extraItems.size} added" else null,
                 )
-                PageHeader(
+                if (receipt != null) {
+                    PageHeader(
+                        "Shop for more", "${toBuy.size} item${if (toBuy.size == 1) "" else "s"}",
+                        sub = "Adds to this week's receipt (${receipt.count} in your cart)",
+                    )
+                    Row(
+                        Modifier.fillMaxWidth().padding(top = Space.M).clip(RoundedCornerShape(14.dp))
+                            .background(MaterialTheme.colorScheme.surfaceContainer).padding(start = 12.dp, end = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            "Only items not on your receipt show here.",
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.weight(1f),
+                        )
+                        TextButton(onClick = { vm.setShopMore(false) }) { Text("Back to receipt") }
+                    }
+                } else PageHeader(
                     "Shopping list", "${toBuy.size} item${if (toBuy.size == 1) "" else "s"}",
                     sub = if (parts.isEmpty()) "Nothing yet" else parts.joinToString(" · "),
                 )
