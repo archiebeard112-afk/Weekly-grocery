@@ -111,6 +111,12 @@ fun ShopReceiptScreen(vm: MealsViewModel, receipt: ShopReceipt, listState: LazyL
                                 text = { Text("Check out on King Soopers") },
                                 onClick = { checkout.launch(KsPage.Checkout); menu = false },
                             )
+                            if (KingSoopers.useChrome(ctx)) {
+                                DropdownMenuItem(
+                                    text = { Text("Use the app's King Soopers view again") },
+                                    onClick = { KingSoopers.forgetChrome(ctx); menu = false },
+                                )
+                            }
                             if (ordered) {
                                 DropdownMenuItem(
                                     text = { Text("Mark as not ordered") },

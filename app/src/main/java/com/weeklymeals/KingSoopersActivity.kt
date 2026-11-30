@@ -43,6 +43,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -67,6 +68,8 @@ class KingSoopersActivity : ComponentActivity() {
 
     private var web: WebView? = null
     private var fellBack = false
+    /** Their page is asking you to sign in (e.g. "Sign In To Clip"). */
+    private val signedOut = mutableStateOf(false)
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -121,6 +124,22 @@ class KingSoopersActivity : ComponentActivity() {
                             }
                         }
                     }
+                    if (signedOut.value) {
+                        Row(
+                            Modifier.fillMaxWidth().background(Look.Card).padding(start = 16.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                "Can't sign in here? You may already be signed in on Chrome.",
+                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.weight(1f),
+                            )
+                            TextButton(onClick = {
+                                KingSoopers.rememberChrome(this@KingSoopersActivity)
+                                openInChrome(web?.url ?: page.url)
+                            }) { Text("Use Chrome", color = Look.Lime, fontWeight = FontWeight.Bold) }
+                        }
+                    }
                     Box(Modifier.fillMaxWidth().height(2.dp)) {
                         if (progress in 1..99) {
                             LinearProgressIndicator(
@@ -150,7 +169,16 @@ class KingSoopersActivity : ComponentActivity() {
             loadWithOverviewMode = true
             useWideViewPort = true
             mediaPlaybackRequiresUserGesture = true
+            // Their sign-in can open a pop-up window: show it in this same view.
+            javaScriptCanOpenWindowsAutomatically = true
+            setSupportMultipleWindows(false)
+            // Look like ordinary Chrome on this phone: their sign-in turns away browsers marked as an in-app WebView.
+            userAgentString = KingSoopers.chromeUserAgent(userAgentString)
         }
+        w.addJavascriptInterface(object {
+            @android.webkit.JavascriptInterface
+            fun signedOut(yes: Boolean) { runOnUiThread { signedOut.value = yes } }
+        }, "ThymeTable")
         // Darken their page the way the phone's dark mode would (this activity's theme is dark).
         if (WebViewFeature.isFeatureSupported(WebViewFeature.ALGORITHMIC_DARKENING)) {
             WebSettingsCompat.setAlgorithmicDarkeningAllowed(w.settings, true)
@@ -183,6 +211,7 @@ class KingSoopersActivity : ComponentActivity() {
             override fun onPageFinished(view: WebView, url: String) {
                 KingSoopersStyle.apply(view)
                 if (KingSoopers.looksBlocked(view.title)) blocked(url)
+                if (KingSoopers.isSignInPage(url)) signedOut.value = true
             }
 
             // Their site changes pages without a full load; keep the restyle and watch for the order confirmation.
@@ -279,6 +308,26 @@ object KingSoopers {
         return "order-confirmation" in path || ("checkout" in path && "confirmation" in path)
     }
 
+    /** Drops the "; wv" WebView marker (and the old "Version/4.0" token) from the WebView's user agent. */
+    fun chromeUserAgent(ua: String): String =
+        ua.replace("; wv)", ")").replace(Regex("""Version/\d+(\.\d+)* """), "")
+
+    fun isSignInPage(url: String?): Boolean {
+        val u = url.orEmpty().lowercase()
+        return "/signin" in u || "/sign-in" in u || "login." in u
+    }
+
+    /** You chose Chrome (where you're already signed in): keep using it for these pages. */
+    fun rememberChrome(ctx: Context) {
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putLong(BLOCKED_UNTIL, Long.MAX_VALUE).apply()
+    }
+
+    /** Back to trying the restyled built-in browser first. */
+    fun forgetChrome(ctx: Context) {
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(BLOCKED_UNTIL).apply()
+    }
+
     fun useChrome(ctx: Context): Boolean =
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getLong(BLOCKED_UNTIL, 0L) > System.currentTimeMillis()
 
@@ -316,11 +365,14 @@ object KingSoopers {
  */
 object KingSoopersStyle {
     private val css = """
-        [role="banner"], header.kds-Header, footer, [role="contentinfo"],
+        header, [role="banner"], footer, [role="contentinfo"],
+        [class*="KrogerHeader" i], [class*="SiteHeader" i], [class*="GlobalHeader" i], [id*="header-root" i],
         [class*="Carousel" i], [data-testid*="carousel" i], [data-qa*="carousel" i],
         [class*="Recommendation" i], [data-testid*="recommend" i], [data-qa*="recommend" i],
         [class*="AdSlot" i], [id*="ad-slot" i], [data-testid*="ad-slot" i], iframe[title*="advert" i],
-        [class*="SmartBanner" i], [class*="AppBanner" i], [id*="survey" i], [class*="Survey" i]
+        [class*="SmartBanner" i], [class*="AppBanner" i], [id*="survey" i], [class*="Survey" i],
+        [class*="ScrollToTop" i], [aria-label*="back to top" i], [aria-label*="scroll to top" i],
+        .thyme-hide
           { display: none !important; }
         html, body, button, input, select, textarea
           { font-family: Roboto, system-ui, -apple-system, sans-serif !important; }
@@ -328,23 +380,57 @@ object KingSoopersStyle {
           { border-radius: 999px !important; min-height: 44px; }
         input, select, textarea { border-radius: 12px !important; }
         [class*="Card" i] { border-radius: 16px !important; }
+        body { padding-top: 0 !important; }
     """.trimIndent()
 
+    // The style sheet, plus two jobs the style sheet can't do by name:
+    // hide the site's top bar (the bar holding the cart link and the logo, at the top of the page),
+    // and on the coupons page the store bar ("Pickup at …"); then tell the app whether
+    // the page is asking you to sign in.
     private val js = """
         (function () {
           var id = 'thyme-table-style';
           var css = ${org.json.JSONObject.quote(css)};
-          function add() {
-            if (document.getElementById(id)) return;
-            var s = document.createElement('style');
-            s.id = id; s.textContent = css;
-            (document.head || document.documentElement).appendChild(s);
+          var coupons = location.pathname.indexOf('/savings') === 0;
+          function topBar(el) {
+            var best = null;
+            for (var n = el; n && n !== document.body; n = n.parentElement) {
+              var r = n.getBoundingClientRect();
+              if (r.top + window.scrollY > 40 || r.height > 260) break;
+              if (r.width >= window.innerWidth * 0.9) best = n;
+            }
+            return best;
           }
-          add();
-          if (!window.__thymeObs && document.documentElement) {
-            window.__thymeObs = new MutationObserver(add);
-            window.__thymeObs.observe(document.documentElement, { childList: true, subtree: false });
+          function tidy() {
+            if (!document.getElementById(id)) {
+              var s = document.createElement('style');
+              s.id = id; s.textContent = css;
+              (document.head || document.documentElement).appendChild(s);
+            }
+            var cart = document.querySelector('a[href$="/cart"], a[href*="/cart?"], a[aria-label*="cart" i]');
+            var bar = cart && topBar(cart);
+            if (bar) bar.classList.add('thyme-hide');
+            if (coupons) {
+              var btns = document.querySelectorAll('button, a');
+              for (var i = 0; i < btns.length; i++) {
+                var t = (btns[i].innerText || '').trim();
+                if (/^(Pickup at|Delivery to|In-Store at|Shop In-Store)/i.test(t)) {
+                  var b = btns[i];
+                  for (var n = b; n && n !== document.body; n = n.parentElement) {
+                    var r = n.getBoundingClientRect();
+                    if (r.height > 180) break;
+                    if (r.width >= window.innerWidth * 0.9) { n.classList.add('thyme-hide'); break; }
+                  }
+                }
+              }
+            }
+            if (window.ThymeTable) {
+              var txt = document.body ? document.body.innerText : '';
+              window.ThymeTable.signedOut(/Sign In To Clip|Sign in to clip|Sign In to Check ?out/.test(txt));
+            }
           }
+          tidy();
+          if (!window.__thymeTimer) window.__thymeTimer = setInterval(tidy, 1200);
         })();
     """.trimIndent()
 
