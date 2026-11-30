@@ -70,6 +70,10 @@ class KingSoopersActivity : ComponentActivity() {
     private var fellBack = false
     /** Their page is asking you to sign in (e.g. "Sign In To Clip"). */
     private val signedOut = mutableStateOf(false)
+    /** What their page reported, for "Send details to Claude". */
+    private val consoleLog = ArrayDeque<String>()
+    private val loadErrors = ArrayDeque<String>()
+    private var desktop by mutableStateOf(false)
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -117,6 +121,14 @@ class KingSoopersActivity : ComponentActivity() {
                             }
                             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                                 DropdownMenuItem(text = { Text("Reload") }, onClick = { web?.reload(); menu = false })
+                                DropdownMenuItem(
+                                    text = { Text(if (desktop) "Phone sign-in" else "Try desktop sign-in") },
+                                    onClick = { menu = false; toggleDesktop() },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Send details to Claude") },
+                                    onClick = { menu = false; copyDetails() },
+                                )
                                 DropdownMenuItem(
                                     text = { Text("Open in Chrome") },
                                     onClick = { menu = false; openInChrome(web?.url ?: page.url) },
@@ -179,10 +191,7 @@ class KingSoopersActivity : ComponentActivity() {
             @android.webkit.JavascriptInterface
             fun signedOut(yes: Boolean) { runOnUiThread { signedOut.value = yes } }
         }, "ThymeTable")
-        // Darken their page the way the phone's dark mode would (this activity's theme is dark).
-        if (WebViewFeature.isFeatureSupported(WebViewFeature.ALGORITHMIC_DARKENING)) {
-            WebSettingsCompat.setAlgorithmicDarkeningAllowed(w.settings, true)
-        }
+        // Their pages are darkened the way the phone's dark mode would (this activity's theme is dark): see styleFor.
         // Stay signed in: keep King Soopers' cookies between visits.
         CookieManager.getInstance().apply {
             setAcceptCookie(true)
@@ -190,6 +199,11 @@ class KingSoopersActivity : ComponentActivity() {
         }
         w.webChromeClient = object : android.webkit.WebChromeClient() {
             override fun onProgressChanged(view: WebView, newProgress: Int) = onProgress(newProgress)
+
+            override fun onConsoleMessage(m: android.webkit.ConsoleMessage): Boolean {
+                note(consoleLog, "${m.messageLevel()} ${KingSoopers.shortUrl(m.sourceId())}:${m.lineNumber()} ${m.message().take(240)}")
+                return true
+            }
         }
         w.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
@@ -202,30 +216,87 @@ class KingSoopersActivity : ComponentActivity() {
             }
 
             override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
-                KingSoopersStyle.apply(view)
+                styleFor(view, url)
                 if (KingSoopers.isOrderConfirmation(url)) ordered()
             }
 
-            override fun onPageCommitVisible(view: WebView, url: String) = KingSoopersStyle.apply(view)
+            override fun onPageCommitVisible(view: WebView, url: String) = styleFor(view, url)
 
             override fun onPageFinished(view: WebView, url: String) {
-                KingSoopersStyle.apply(view)
+                styleFor(view, url)
                 if (KingSoopers.looksBlocked(view.title)) blocked(url)
                 if (KingSoopers.isSignInPage(url)) signedOut.value = true
             }
 
             // Their site changes pages without a full load; keep the restyle and watch for the order confirmation.
             override fun doUpdateVisitedHistory(view: WebView, url: String, isReload: Boolean) {
-                KingSoopersStyle.apply(view)
+                styleFor(view, url)
                 if (KingSoopers.isOrderConfirmation(url)) ordered()
             }
 
+            override fun onReceivedError(view: WebView, request: WebResourceRequest, error: android.webkit.WebResourceError) {
+                note(loadErrors, "${if (request.isForMainFrame) "PAGE " else ""}${error.errorCode} ${error.description} ${KingSoopers.shortUrl(request.url.toString())}")
+            }
+
             override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, errorResponse: WebResourceResponse) {
+                note(loadErrors, "${if (request.isForMainFrame) "PAGE " else ""}HTTP ${errorResponse.statusCode} ${KingSoopers.shortUrl(request.url.toString())}")
                 if (request.isForMainFrame && errorResponse.statusCode in setOf(401, 403, 429)) blocked(request.url.toString())
             }
         }
         w.loadUrl(page.url)
         return w
+    }
+
+    private val darkenable = WebViewFeature.isFeatureSupported(WebViewFeature.ALGORITHMIC_DARKENING)
+
+    /**
+     * Restyle every page except sign-in, which is left exactly as King Soopers sends it
+     * (no darkening, nothing hidden) so nothing of ours can get in its way.
+     */
+    private fun styleFor(view: WebView, url: String) {
+        val signIn = KingSoopers.isSignInPage(url)
+        if (darkenable) WebSettingsCompat.setAlgorithmicDarkeningAllowed(view.settings, !signIn)
+        if (signIn) view.setBackgroundColor(android.graphics.Color.WHITE)
+        else view.setBackgroundColor(android.graphics.Color.rgb(0x0F, 0x11, 0x0F))
+        KingSoopersStyle.apply(view)
+    }
+
+    /** Desktop Chrome's look for their site, in case their phone sign-in is the part that refuses us. */
+    private fun toggleDesktop() {
+        val w = web ?: return
+        desktop = !desktop
+        w.settings.userAgentString = if (desktop) KingSoopers.DESKTOP_UA else KingSoopers.chromeUserAgent(WebSettingsDefaultUa.get(this))
+        w.reload()
+    }
+
+    private fun note(list: ArrayDeque<String>, line: String) {
+        runOnUiThread {
+            list.addLast(line)
+            while (list.size > 40) list.removeFirst()
+        }
+    }
+
+    /** Copies what went wrong (no passwords or cookies) so you can paste it to Claude. */
+    private fun copyDetails() {
+        val w = web ?: return
+        w.evaluateJavascript(KingSoopersStyle.SNAPSHOT) { snap ->
+            val webViewVersion = runCatching { WebViewCompatVersion.get(this) }.getOrDefault("?")
+            val report = buildString {
+                appendLine("Thyme Table · King Soopers view details")
+                appendLine("Page: ${KingSoopers.shortUrl(w.url)}")
+                appendLine("Title: ${w.title}")
+                appendLine("Desktop mode: $desktop · WebView $webViewVersion · Android ${android.os.Build.VERSION.RELEASE}")
+                appendLine("User agent: ${w.settings.userAgentString}")
+                appendLine("Page check: ${snap.orEmpty().trim('"').replace("\\n", "\n")}")
+                appendLine("Load errors:")
+                loadErrors.forEach { appendLine("  $it") }
+                appendLine("Console:")
+                consoleLog.forEach { appendLine("  $it") }
+            }
+            val cm = getSystemService(android.content.ClipboardManager::class.java)
+            cm?.setPrimaryClip(android.content.ClipData.newPlainText("King Soopers details", report))
+            android.widget.Toast.makeText(this, "Copied. Paste it in your chat with Claude.", android.widget.Toast.LENGTH_LONG).show()
+        }
     }
 
     /** The order went through: tell the receipt, which marks it ordered. */
@@ -313,9 +384,21 @@ object KingSoopers {
         ua.replace("; wv)", ")").replace(Regex("""Version/\d+(\.\d+)* """), "")
 
     fun isSignInPage(url: String?): Boolean {
-        val u = url.orEmpty().lowercase()
-        return "/signin" in u || "/sign-in" in u || "login." in u
+        val uri = runCatching { Uri.parse(url) }.getOrNull() ?: return false
+        val host = uri.host.orEmpty().lowercase()
+        val path = uri.path.orEmpty().lowercase()
+        return host.startsWith("login.") || host.startsWith("auth.") || host.startsWith("signin.") ||
+            "signin" in path || "sign-in" in path || "login" in path || path.startsWith("/auth")
     }
+
+    /** host + path only: no query string, which can carry sign-in tokens. */
+    fun shortUrl(url: String?): String {
+        val uri = runCatching { Uri.parse(url) }.getOrNull() ?: return url.orEmpty().substringBefore('?')
+        return (uri.host.orEmpty() + uri.path.orEmpty()).take(120)
+    }
+
+    const val DESKTOP_UA =
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 
     /** You chose Chrome (where you're already signed in): keep using it for these pages. */
     fun rememberChrome(ctx: Context) {
@@ -392,6 +475,7 @@ object KingSoopersStyle {
           var id = 'thyme-table-style';
           var css = ${org.json.JSONObject.quote(css)};
           var coupons = location.pathname.indexOf('/savings') === 0;
+          var signIn = /(^|\.)(login|auth|signin)\./i.test(location.hostname) || /signin|sign-in|login|^\/auth/i.test(location.pathname);
           function topBar(el) {
             var best = null;
             for (var n = el; n && n !== document.body; n = n.parentElement) {
@@ -402,6 +486,15 @@ object KingSoopersStyle {
             return best;
           }
           function tidy() {
+            signIn = /(^|\.)(login|auth|signin)\./i.test(location.hostname) || /signin|sign-in|login|^\/auth/i.test(location.pathname);
+            if (signIn) {
+              var old = document.getElementById(id);
+              if (old) old.remove();
+              var hidden = document.querySelectorAll('.thyme-hide');
+              for (var k = 0; k < hidden.length; k++) hidden[k].classList.remove('thyme-hide');
+              if (window.ThymeTable) window.ThymeTable.signedOut(true);
+              return;
+            }
             if (!document.getElementById(id)) {
               var s = document.createElement('style');
               s.id = id; s.textContent = css;
@@ -434,7 +527,34 @@ object KingSoopersStyle {
         })();
     """.trimIndent()
 
+    /** A quick look at the page for the details report: is anything there, and is there a sign-in form? */
+    val SNAPSHOT = """
+        (function () {
+          var b = document.body;
+          var inputs = document.querySelectorAll('input');
+          var types = [];
+          for (var i = 0; i < inputs.length && i < 8; i++) types.push(inputs[i].type + (inputs[i].offsetHeight ? '' : '(hidden)'));
+          var frames = document.querySelectorAll('iframe');
+          var fh = [];
+          for (var j = 0; j < frames.length && j < 6; j++) { try { fh.push(new URL(frames[j].src).host); } catch (e) { fh.push('?'); } }
+          return 'ready=' + document.readyState + ' elements=' + document.getElementsByTagName('*').length +
+            ' textChars=' + (b ? b.innerText.length : 0) + ' inputs=[' + types.join(',') + ']' +
+            ' iframes=[' + fh.join(',') + '] scripts=' + document.scripts.length +
+            ' ourStyle=' + !!document.getElementById('thyme-table-style');
+        })();
+    """.trimIndent()
+
     fun apply(view: WebView) {
         view.evaluateJavascript(js, null)
     }
+}
+
+/** The phone's own WebView user agent (before we change it). */
+object WebSettingsDefaultUa {
+    fun get(ctx: Context): String = android.webkit.WebSettings.getDefaultUserAgent(ctx)
+}
+
+/** Which WebView (Chrome) version the phone has, for the details report. */
+object WebViewCompatVersion {
+    fun get(ctx: Context): String = androidx.webkit.WebViewCompat.getCurrentWebViewPackage(ctx)?.versionName ?: "?"
 }
