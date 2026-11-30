@@ -280,6 +280,7 @@ fun ShopScreen(vm: MealsViewModel, st: UserState, listState: LazyListState, open
                                 text = { Text("Check out on King Soopers") },
                                 onClick = { openKingSoopersCart(ctx); menu = false },
                             )
+                            KingSoopersWhereItem { menu = false }
                         }
                     }
                 }

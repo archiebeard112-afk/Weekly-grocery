@@ -130,8 +130,16 @@ class KingSoopersActivity : ComponentActivity() {
                                     onClick = { menu = false; copyDetails() },
                                 )
                                 DropdownMenuItem(
-                                    text = { Text("Open in Chrome") },
+                                    text = { Text("Open in Chrome this time") },
                                     onClick = { menu = false; openInChrome(web?.url ?: page.url) },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Always open in Chrome") },
+                                    onClick = {
+                                        menu = false
+                                        KingSoopers.setChrome(this@KingSoopersActivity, true)
+                                        openInChrome(web?.url ?: page.url)
+                                    },
                                 )
                             }
                         }
@@ -147,7 +155,7 @@ class KingSoopersActivity : ComponentActivity() {
                                 modifier = Modifier.weight(1f),
                             )
                             TextButton(onClick = {
-                                KingSoopers.rememberChrome(this@KingSoopersActivity)
+                                KingSoopers.setChrome(this@KingSoopersActivity, true)
                                 openInChrome(web?.url ?: page.url)
                             }) { Text("Use Chrome", color = Look.Lime, fontWeight = FontWeight.Bold) }
                         }
@@ -304,10 +312,9 @@ class KingSoopersActivity : ComponentActivity() {
         setResult(RESULT_ORDERED)
     }
 
-    /** King Soopers refused the built-in browser: use the Chrome panel instead, and keep doing so for a week. */
+    /** King Soopers refused the built-in browser: use the Chrome panel this time (your app/Chrome choice stays as it is). */
     private fun blocked(url: String) {
         if (fellBack) return
-        KingSoopers.rememberBlocked(this)
         openInChrome(url)
     }
 
@@ -364,8 +371,7 @@ class OpenKingSoopers : ActivityResultContract<KsPage, KsOutcome>() {
 
 object KingSoopers {
     private const val PREFS = "king_soopers_browser"
-    private const val BLOCKED_UNTIL = "blocked_until"
-    private const val WEEK = 7L * 24 * 60 * 60 * 1000
+    private const val PREFER_CHROME = "prefer_chrome"
 
     /** Their bot check answers with a bare "Access Denied" page. */
     fun looksBlocked(title: String?): Boolean {
@@ -401,23 +407,13 @@ object KingSoopers {
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 
     /** You chose Chrome (where you're already signed in): keep using it for these pages. */
-    fun rememberChrome(ctx: Context) {
-        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-            .putLong(BLOCKED_UNTIL, Long.MAX_VALUE).apply()
-    }
-
-    /** Back to trying the restyled built-in browser first. */
-    fun forgetChrome(ctx: Context) {
-        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(BLOCKED_UNTIL).apply()
+    /** Your choice: open King Soopers in Chrome (true) or in the app's own view (false, the default). */
+    fun setChrome(ctx: Context, chrome: Boolean) {
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(PREFER_CHROME, chrome).apply()
     }
 
     fun useChrome(ctx: Context): Boolean =
-        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getLong(BLOCKED_UNTIL, 0L) > System.currentTimeMillis()
-
-    fun rememberBlocked(ctx: Context) {
-        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-            .putLong(BLOCKED_UNTIL, System.currentTimeMillis() + WEEK).apply()
-    }
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(PREFER_CHROME, false)
 
     /** The Chrome panel, in Thyme Table's dark colors. Falls back to any browser if there's no Custom Tabs browser. */
     fun openChromePanel(ctx: Context, url: String) {

@@ -113,12 +113,7 @@ fun ShopReceiptScreen(vm: MealsViewModel, receipt: ShopReceipt, listState: LazyL
                                 text = { Text("Check out on King Soopers") },
                                 onClick = { checkout.launch(KsPage.Checkout); menu = false },
                             )
-                            if (KingSoopers.useChrome(ctx)) {
-                                DropdownMenuItem(
-                                    text = { Text("Use the app's King Soopers view again") },
-                                    onClick = { KingSoopers.forgetChrome(ctx); menu = false },
-                                )
-                            }
+                            KingSoopersWhereItem { menu = false }
                             if (ordered) {
                                 DropdownMenuItem(
                                     text = { Text("Mark as not ordered") },
@@ -304,4 +299,15 @@ fun CouponsButton() {
             tint = Look.Lime, modifier = Modifier.size(22.dp),
         )
     }
+}
+
+/** A menu row that switches King Soopers checkout and coupons between the app's own view and Chrome. */
+@Composable
+fun KingSoopersWhereItem(onDone: () -> Unit) {
+    val ctx = LocalContext.current
+    val chrome = KingSoopers.useChrome(ctx)
+    DropdownMenuItem(
+        text = { Text(if (chrome) "Open King Soopers in the app" else "Open King Soopers in Chrome") },
+        onClick = { KingSoopers.setChrome(ctx, !chrome); onDone() },
+    )
 }
