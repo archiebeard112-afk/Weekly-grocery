@@ -486,11 +486,18 @@ object KingSoopersStyle {
           function topBar(el) {
             var best = null;
             for (var n = el; n && n !== document.body; n = n.parentElement) {
+              // Never the whole page: while their page is still loading, the app's outer box is
+              // small and at the top too, and hiding it left the cart page blank.
+              if (isPage(n)) break;
               var r = n.getBoundingClientRect();
               if (r.top + window.scrollY > 40 || r.height > 260) break;
               if (r.width >= window.innerWidth * 0.9) best = n;
             }
             return best;
+          }
+          function isPage(n) {
+            return n.parentElement === document.body || n.tagName === 'MAIN' ||
+              !!n.querySelector('main, [role="main"], h1') || /^(root|app|__next|content)$/i.test(n.id || '');
           }
           // Their sign-in form was on the page but not showing: force it (and its boxes) to draw,
           // readable dark text on white, and move anything covering it out of the way.
@@ -544,6 +551,9 @@ object KingSoopersStyle {
               (document.head || document.documentElement).appendChild(s);
             }
             var cart = document.querySelector('a[href$="/cart"], a[href*="/cart?"], a[aria-label*="cart" i]');
+            // Undo any hide that has since grown into the page itself.
+            var hid = document.querySelectorAll('.thyme-hide');
+            for (var z = 0; z < hid.length; z++) if (isPage(hid[z])) hid[z].classList.remove('thyme-hide');
             var bar = cart && topBar(cart);
             if (bar) bar.classList.add('thyme-hide');
             if (coupons) {
