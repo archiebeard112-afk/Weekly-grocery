@@ -74,6 +74,8 @@ class KingSoopersActivity : ComponentActivity() {
     private val consoleLog = ArrayDeque<String>()
     private val loadErrors = ArrayDeque<String>()
     private var desktop by mutableStateOf(false)
+    /** Show King Soopers' page as they built it (no tidy-up), for when the tidy-up hides something you need. */
+    private var plain by mutableStateOf(false)
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -124,6 +126,14 @@ class KingSoopersActivity : ComponentActivity() {
                                 DropdownMenuItem(
                                     text = { Text(if (desktop) "Phone sign-in" else "Try desktop sign-in") },
                                     onClick = { menu = false; toggleDesktop() },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text(if (plain) "Tidy up the page again" else "Show the page as King Soopers made it") },
+                                    onClick = {
+                                        menu = false
+                                        plain = !plain
+                                        web?.let { w -> if (plain) w.evaluateJavascript(KingSoopersStyle.UNDO, null) else w.reload() }
+                                    },
                                 )
                                 DropdownMenuItem(
                                     text = { Text("Send details to Claude") },
@@ -266,7 +276,7 @@ class KingSoopersActivity : ComponentActivity() {
         if (darkenable) WebSettingsCompat.setAlgorithmicDarkeningAllowed(view.settings, !signIn)
         if (signIn) view.setBackgroundColor(android.graphics.Color.WHITE)
         else view.setBackgroundColor(android.graphics.Color.rgb(0x0F, 0x11, 0x0F))
-        KingSoopersStyle.apply(view)
+        if (plain) view.evaluateJavascript(KingSoopersStyle.UNDO, null) else KingSoopersStyle.apply(view)
     }
 
     /** Desktop Chrome's look for their site, in case their phone sign-in is the part that refuses us. */
@@ -444,16 +454,17 @@ object KingSoopers {
  */
 object KingSoopersStyle {
     private val css = """
-        header, [role="banner"],
-        [class*="espot" i], [id*="espot" i], [data-testid*="espot" i],
-        [class*="KrogerHeader" i], [class*="SiteHeader" i], [class*="GlobalHeader" i], [id*="header-root" i],
-        [class*="Carousel" i], [data-testid*="carousel" i], [data-qa*="carousel" i],
-        [class*="Recommendation" i], [data-testid*="recommend" i], [data-qa*="recommend" i],
-        [class*="AdSlot" i], [id*="ad-slot" i], [data-testid*="ad-slot" i], iframe[title*="advert" i],
-        [class*="SmartBanner" i], [class*="AppBanner" i], [id*="survey" i], [class*="Survey" i],
-        [class*="ScrollToTop" i], [aria-label*="back to top" i], [aria-label*="scroll to top" i],
-        nav[aria-label*="breadcrumb" i], [class*="Breadcrumb" i], [data-testid*="breadcrumb" i], [data-qa*="breadcrumb" i],
-        .thyme-hide
+        header:not(.thyme-keep), [role="banner"]:not(.thyme-keep), [class*="espot" i]:not(.thyme-keep),
+        [id*="espot" i]:not(.thyme-keep), [data-testid*="espot" i]:not(.thyme-keep), [class*="KrogerHeader" i]:not(.thyme-keep),
+        [class*="SiteHeader" i]:not(.thyme-keep), [class*="GlobalHeader" i]:not(.thyme-keep), [id*="header-root" i]:not(.thyme-keep),
+        [class*="Carousel" i]:not(.thyme-keep), [data-testid*="carousel" i]:not(.thyme-keep), [data-qa*="carousel" i]:not(.thyme-keep),
+        [class*="Recommendation" i]:not(.thyme-keep), [data-testid*="recommend" i]:not(.thyme-keep), [data-qa*="recommend" i]:not(.thyme-keep),
+        [class*="AdSlot" i]:not(.thyme-keep), [id*="ad-slot" i]:not(.thyme-keep), [data-testid*="ad-slot" i]:not(.thyme-keep),
+        iframe[title*="advert" i]:not(.thyme-keep), [class*="SmartBanner" i]:not(.thyme-keep), [class*="AppBanner" i]:not(.thyme-keep),
+        [id*="survey" i]:not(.thyme-keep), [class*="Survey" i]:not(.thyme-keep), [class*="ScrollToTop" i]:not(.thyme-keep),
+        [aria-label*="back to top" i]:not(.thyme-keep), [aria-label*="scroll to top" i]:not(.thyme-keep), nav[aria-label*="breadcrumb" i]:not(.thyme-keep),
+        [class*="Breadcrumb" i]:not(.thyme-keep), [data-testid*="breadcrumb" i]:not(.thyme-keep), [data-qa*="breadcrumb" i]:not(.thyme-keep),
+        .thyme-hide:not(.thyme-keep)
           { display: none !important; }
         html, body, button, input, select, textarea
           { font-family: Roboto, system-ui, -apple-system, sans-serif !important; }
@@ -537,6 +548,16 @@ object KingSoopersStyle {
             var bs = el.querySelectorAll('button, a, [role="button"]');
             for (var i = 0; i < bs.length; i++) if (orderBtn.test((bs[i].textContent || '').trim())) return true;
             return false;
+          }
+          function markKeep() {
+            var bs = document.querySelectorAll('button, a, [role="button"]');
+            for (var i = 0; i < bs.length; i++) {
+              if (!orderBtn.test((bs[i].textContent || '').trim())) continue;
+              for (var n = bs[i]; n && n !== document.body; n = n.parentElement) {
+                if (!n.classList.contains('thyme-keep')) n.classList.add('thyme-keep');
+                n.classList.remove('thyme-hide');
+              }
+            }
           }
           function hideEl(el) {
             if (el && !holdsOrderButton(el)) el.classList.add('thyme-hide');
@@ -716,6 +737,7 @@ object KingSoopersStyle {
                 hideEl(pn);
               }
             }
+            markKeep();
             // Undo any earlier hide (from before the button loaded) that now holds an order button.
             var hz2 = document.querySelectorAll('.thyme-hide');
             for (var y = 0; y < hz2.length; y++) if (holdsOrderButton(hz2[y])) hz2[y].classList.remove('thyme-hide');
@@ -726,6 +748,16 @@ object KingSoopersStyle {
           }
           tidy();
           if (!window.__thymeTimer) window.__thymeTimer = setInterval(tidy, 1200);
+        })();
+    """.trimIndent()
+
+    /** Takes our tidy-up off the page: stops it re-running and shows everything it hid. */
+    val UNDO = """
+        (function () {
+          if (window.__thymeTimer) { clearInterval(window.__thymeTimer); window.__thymeTimer = null; }
+          var s = document.getElementById('thyme-table-style'); if (s) s.remove();
+          var h = document.querySelectorAll('.thyme-hide');
+          for (var i = 0; i < h.length; i++) h[i].classList.remove('thyme-hide');
         })();
     """.trimIndent()
 
@@ -754,9 +786,17 @@ object KingSoopersStyle {
               var t = (bs[i].innerText || '').trim().replace(/\s+/g, ' ');
               if (!/check ?out|continue|place order|reserve|delivery|pickup/i.test(t) || t.length > 60) continue;
               var hid = bs[i].closest('.thyme-hide');
+              var none = '';
+              for (var an = bs[i]; an && an !== document.documentElement; an = an.parentElement) {
+                if (getComputedStyle(an).display === 'none') {
+                  none = ' NONE@' + an.tagName.toLowerCase() + '.' + String(an.className).slice(0, 70) +
+                    (an.getAttribute('data-testid') ? '[' + an.getAttribute('data-testid') + ']' : '');
+                  break;
+                }
+              }
               var r = bs[i].getBoundingClientRect();
               out.push('"' + t + '" ' + Math.round(r.width) + 'x' + Math.round(r.height) + '@' + Math.round(r.top + window.scrollY) +
-                (hid ? ' HIDDEN-BY-APP(' + hid.tagName.toLowerCase() + '.' + String(hid.className).slice(0, 50) + ')' : ''));
+                (hid ? ' HIDDEN-BY-APP(' + hid.tagName.toLowerCase() + '.' + String(hid.className).slice(0, 50) + ')' : '') + none);
             }
             return '\nbuttons: ' + (out.length ? out.join(' | ') : 'none');
           }
