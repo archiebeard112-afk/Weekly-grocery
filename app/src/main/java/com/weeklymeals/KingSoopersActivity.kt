@@ -484,6 +484,7 @@ object KingSoopersStyle {
           // Their sign-in form was on the page but not showing: force it (and its boxes) to draw,
           // readable dark text on white, and move anything covering it out of the way.
           var signInCss = ':root{color-scheme:only light !important}' +
+            'html,body{height:auto !important;min-height:100% !important;max-height:none !important;overflow:visible !important}' +
             'body{background:#fff !important;color:#111 !important}' +
             'input,select,textarea,label,button{opacity:1 !important;visibility:visible !important}' +
             'input[type=text],input[type=email],input[type=password],input[type=tel]{color:#111 !important;background:#fff !important;border:1px solid #767676 !important;min-height:44px}';
@@ -494,8 +495,14 @@ object KingSoopersStyle {
               (document.head || document.documentElement).appendChild(st);
             }
             var pw = document.querySelector('input[type=password]');
-            for (var n = pw; n && n !== document.documentElement; n = n.parentElement) {
+            for (var n = pw; n; n = n.parentElement) {
               var cs = getComputedStyle(n);
+              // The page squashed itself to ~100px tall and clipped the form: let every box around it grow.
+              if (cs.overflow !== 'visible' || cs.overflowY !== 'visible') n.style.setProperty('overflow', 'visible', 'important');
+              if (cs.maxHeight !== 'none') n.style.setProperty('max-height', 'none', 'important');
+              if (n !== pw && n.getBoundingClientRect().height < 200) n.style.setProperty('height', 'auto', 'important');
+              if (cs.clipPath && cs.clipPath !== 'none') n.style.setProperty('clip-path', 'none', 'important');
+              if (cs.position === 'fixed' || cs.position === 'absolute') { if (n !== pw && n.getBoundingClientRect().height < 200) n.style.setProperty('position', 'static', 'important'); }
               if (parseFloat(cs.opacity) < 0.99) n.style.setProperty('opacity', '1', 'important');
               if (cs.visibility === 'hidden') n.style.setProperty('visibility', 'visible', 'important');
               if (cs.transform && cs.transform !== 'none') n.style.setProperty('transform', 'none', 'important');
@@ -574,9 +581,10 @@ object KingSoopersStyle {
             if (!pw) return ' pw=none';
             var r = pw.getBoundingClientRect();
             var chain = [];
-            for (var n = pw, i = 0; n && i < 7; n = n.parentElement, i++) {
+            for (var n = pw, i = 0; n && i < 14; n = n.parentElement, i++) {
               var cs = getComputedStyle(n);
-              chain.push(n.tagName.toLowerCase() + (n.id ? '#' + n.id : '') + '{op' + cs.opacity + ' vis:' + cs.visibility + ' col:' + cs.color + ' bg:' + cs.backgroundColor + '}');
+              var rr = n.getBoundingClientRect();
+              chain.push(n.tagName.toLowerCase() + (n.id ? '#' + n.id : '') + '{h' + Math.round(rr.height) + ' ov:' + cs.overflowY + ' pos:' + cs.position + ' op' + cs.opacity + ' disp:' + cs.display + '}');
             }
             var top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
             return ' pw@' + Math.round(r.left) + ',' + Math.round(r.top) + ' ' + Math.round(r.width) + 'x' + Math.round(r.height) +
