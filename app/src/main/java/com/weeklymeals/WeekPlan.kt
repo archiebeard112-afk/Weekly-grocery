@@ -319,7 +319,7 @@ fun WeekScreen(
                 "Your week", style = MaterialTheme.typography.titleMedium.copy(fontFamily = Look.Display),
                 fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f),
             )
-            if (st.week.isNotEmpty() || st.storeMeals.isNotEmpty()) {
+            if (st.week.isNotEmpty() || st.storeMeals.isNotEmpty() || st.receipt != null) {
                 TextButton(
                     onClick = { confirmFinish = true },
                     contentPadding = PaddingValues(horizontal = 8.dp), modifier = Modifier.height(36.dp),
