@@ -155,7 +155,14 @@ fun ShopScreen(vm: MealsViewModel, st: UserState, listState: LazyListState, open
                             Checkbox(checked = on, onCheckedChange = {
                                 kitchenOff = if (on) kitchenOff + l.term else kitchenOff - l.term
                             }, modifier = Modifier.padding(end = 10.dp).size(24.dp))
-                            Text(l.term.replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.bodyMedium)
+                            // Store product names can carry line breaks and runs of spaces; shown raw they made
+                            // tall blank gaps around the name. Show it as one tidy line (two at most).
+                            Text(
+                                l.term.replace(Regex("\\s+"), " ").trim().replaceFirstChar { it.uppercase() },
+                                style = MaterialTheme.typography.bodyMedium, maxLines = 2,
+                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false),
+                            )
                             if (l.term in kitchenMem) {
                                 Text(
                                     "  skipped last time",
