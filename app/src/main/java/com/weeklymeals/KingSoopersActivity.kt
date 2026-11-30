@@ -444,7 +444,8 @@ object KingSoopers {
  */
 object KingSoopersStyle {
     private val css = """
-        header, [role="banner"], footer, [role="contentinfo"],
+        header, [role="banner"],
+        [class*="espot" i], [id*="espot" i], [data-testid*="espot" i],
         [class*="KrogerHeader" i], [class*="SiteHeader" i], [class*="GlobalHeader" i], [id*="header-root" i],
         [class*="Carousel" i], [data-testid*="carousel" i], [data-qa*="carousel" i],
         [class*="Recommendation" i], [data-testid*="recommend" i], [data-qa*="recommend" i],
@@ -584,36 +585,65 @@ object KingSoopersStyle {
                   }
                 }
               }
-              // Promo boxes above the coupons: the "Here to Save?" card (found by its heading)
-              // and wide picture banners like "This Week's Top Deals". Coupon cards stay.
-              var heads = document.querySelectorAll('h1, h2, h3, h4, p, span, div');
-              for (var h = 0; h < heads.length; h++) {
-                var el = heads[h];
-                if (el.children.length > 2) continue;
-                var ht = (el.innerText || '').trim();
-                if (!/^(Here to Save|Ways to Save|This Week.s Top Deals)/i.test(ht)) continue;
-                var box = null;
-                for (var m = el; m && m !== document.body; m = m.parentElement) {
-                  var mr = m.getBoundingClientRect();
-                  if (mr.height > 520 || m.querySelector('input')) break;
-                  if (mr.width >= window.innerWidth * 0.8) box = m;
-                }
-                if (box) box.classList.add('thyme-hide');
+            }
+            // Promo boxes and sections we don't need, found by their heading: the "Here to Save?" card,
+            // "This Week's Top Deals", and the cart's "Forgetting Something?" (Past Items / Seasonal Favorites).
+            // Never a box holding the order total or a checkout / continue button.
+            var keep = /Estimated Total|Subtotal|Check ?out|Continue|Place Order|Reserve|Clip/i;
+            var heads = document.querySelectorAll('h1, h2, h3, h4, p, span, div');
+            for (var h = 0; h < heads.length; h++) {
+              var el = heads[h];
+              if (el.children.length > 2) continue;
+              var ht = (el.innerText || '').trim();
+              if (!/^(Here to Save|Ways to Save|This Week.s Top Deals|Forg[eo]tt?(ing)? Something|Did You Forget|Past Items|Seasonal Favorites)/i.test(ht)) continue;
+              var box = null;
+              for (var m = el; m && m !== document.body; m = m.parentElement) {
+                if (isPage(m) || m.querySelector('input')) break;
+                var mr = m.getBoundingClientRect();
+                if (mr.height > 900) break;
+                var mt = m.innerText || '';
+                // Their rows have "Add" buttons; the check is only for the order's own controls.
+                if (keep.test(mt.replace(/Continue Shopping/ig, ''))) break;
+                if (mr.width >= window.innerWidth * 0.8) box = m;
               }
-              var imgs = document.querySelectorAll('img');
-              for (var q = 0; q < imgs.length; q++) {
-                var im = imgs[q];
-                var ir = im.getBoundingClientRect();
-                var wide = ir.width >= window.innerWidth * 0.7 && ir.height > 0 && ir.width / ir.height > 2.2;
-                var deal = /top deals|weekly ad|ways to save|banner|promo/i.test((im.alt || '') + ' ' + (im.src || ''));
-                if (!wide && !deal) continue;
-                var holder = im;
-                for (var u = im.parentElement; u && u !== document.body; u = u.parentElement) {
-                  var ur = u.getBoundingClientRect();
-                  if (ur.height > ir.height + 60 || u.querySelector('button, input')) break;
-                  holder = u;
+              if (box) box.classList.add('thyme-hide');
+            }
+            // Picture banners (coupons' Top Deals, the cart's holiday ad): a wide, short box around a big
+            // picture with no buttons or text fields in it.
+            var imgs = document.querySelectorAll('img');
+            for (var q = 0; q < imgs.length; q++) {
+              var im = imgs[q];
+              var ir = im.getBoundingClientRect();
+              if (im.closest('.thyme-coupon')) continue;
+              var big = ir.width >= window.innerWidth * 0.4 && ir.height > 0;
+              var deal = /top deals|weekly ad|ways to save|banner|promo|espot|holiday/i.test((im.alt || '') + ' ' + (im.src || ''));
+              if (!big && !deal) continue;
+              var holder = null;
+              for (var u = im; u && u !== document.body; u = u.parentElement) {
+                if (isPage(u) || u.querySelector('button, input')) break;
+                var ur = u.getBoundingClientRect();
+                if (ur.height > 320) break;
+                if (keep.test(u.innerText || '')) break;
+                if (ur.width >= window.innerWidth * 0.8 && ur.width / Math.max(ur.height, 1) > 1.6) holder = u;
+              }
+              if (holder) holder.classList.add('thyme-hide');
+            }
+            // Their site footer goes, but a bottom bar holding the checkout / continue button stays.
+            var foots = document.querySelectorAll('footer, [role="contentinfo"]');
+            for (var f = 0; f < foots.length; f++) {
+              if (!/Check ?out|Continue|Place Order|Reserve|Estimated Total/i.test(foots[f].innerText || '')) foots[f].classList.add('thyme-hide');
+            }
+            // Boxes left empty by the hiding above would leave a gap: hide them too.
+            var hs = document.querySelectorAll('.thyme-hide');
+            for (var e = 0; e < hs.length; e++) {
+              for (var pn = hs[e].parentElement; pn && pn !== document.body && !isPage(pn); pn = pn.parentElement) {
+                var shown = false;
+                for (var ch = 0; ch < pn.children.length; ch++) {
+                  var c2 = pn.children[ch];
+                  if (!c2.classList.contains('thyme-hide') && c2.offsetHeight > 0 && c2.tagName !== 'SCRIPT' && c2.tagName !== 'STYLE') { shown = true; break; }
                 }
-                holder.classList.add('thyme-hide');
+                if (shown) break;
+                pn.classList.add('thyme-hide');
               }
             }
             if (window.ThymeTable) {

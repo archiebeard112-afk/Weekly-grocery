@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -137,18 +138,23 @@ fun ShopScreen(vm: MealsViewModel, st: UserState, listState: LazyListState, open
             actions = listOf(DialogAction("Cancel") { kitchenAsk = null; kitchenOff = emptySet(); kitchenMem = emptySet() }),
         ) {
               Column {
+                // Tight rows: the checkbox's own 48dp touch box made the list look double-spaced.
+                // The whole row is the tap target, so each row is still easy to hit.
                 Column {
+                  androidx.compose.runtime.CompositionLocalProvider(
+                    androidx.compose.material3.LocalMinimumInteractiveComponentSize provides 0.dp,
+                  ) {
                     lines.forEach { l ->
                         val on = l.term !in kitchenOff
                         Row(
-                            Modifier.fillMaxWidth().clickable {
+                            Modifier.fillMaxWidth().heightIn(min = 36.dp).clickable {
                                 kitchenOff = if (on) kitchenOff + l.term else kitchenOff - l.term
                             },
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Checkbox(checked = on, onCheckedChange = {
                                 kitchenOff = if (on) kitchenOff + l.term else kitchenOff - l.term
-                            })
+                            }, modifier = Modifier.padding(end = 10.dp).size(24.dp))
                             Text(l.term.replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.bodyMedium)
                             if (l.term in kitchenMem) {
                                 Text(
@@ -158,6 +164,7 @@ fun ShopScreen(vm: MealsViewModel, st: UserState, listState: LazyListState, open
                             }
                         }
                     }
+                  }
                     Text(
                         "Untick anything you won't keep past this week's meals.",
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
