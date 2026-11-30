@@ -331,6 +331,8 @@ data class ShopReceipt(
     /** When the latest one did (same as [sentAt] unless you shopped for more). */
     val updatedAt: Long = sentAt,
     val lines: List<ReceiptLine> = emptyList(),
+    /** When you placed the order on King Soopers (millis), 0 = not yet. */
+    val orderedAt: Long = 0L,
 ) {
     val terms: Set<String> get() = lines.map { it.term }.toSet()
     val total: Double get() = lines.sumOf { (it.promo ?: it.price ?: 0.0) * it.quantity }

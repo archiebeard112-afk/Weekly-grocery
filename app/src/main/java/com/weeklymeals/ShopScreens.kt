@@ -241,7 +241,7 @@ fun ShopScreen(vm: MealsViewModel, st: UserState, listState: LazyListState, open
                 } else PageHeader(
                     "Shopping list", "${toBuy.size} item${if (toBuy.size == 1) "" else "s"}",
                     sub = if (parts.isEmpty()) "Nothing yet" else parts.joinToString(" · "),
-                )
+                ) { CouponsButton() }
                 val add = { vm.addExtraItem(newItem); newItem = ""; focus.clearFocus() }
                 // Slim rounded bar, same as the Search bar on Browse and Favorites; the ⋮ menu beside it.
                 Row(Modifier.fillMaxWidth().padding(top = Space.M), verticalAlignment = Alignment.CenterVertically) {
@@ -275,7 +275,7 @@ fun ShopScreen(vm: MealsViewModel, st: UserState, listState: LazyListState, open
                                 )
                             }
                             DropdownMenuItem(
-                                text = { Text("Open King Soopers cart") },
+                                text = { Text("Check out on King Soopers") },
                                 onClick = { openKingSoopersCart(ctx); menu = false },
                             )
                         }
