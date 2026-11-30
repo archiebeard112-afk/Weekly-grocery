@@ -465,40 +465,40 @@ object KingSoopersStyle {
         /* Coupons as two-column tiles (Archie's pick "C"), using King Soopers' own card class names:
            picture on top, the name once (their description repeats it), end date, then a full-width Clip.
            Colors stay dark or lime text only: the phone's dark mode turns light fills (like a lime button) dark green. */
-        .thyme-grid { display: grid !important; grid-template-columns: 1fr 1fr !important; gap: 10px !important;
+        html body .thyme-grid { display: grid !important; grid-template-columns: 1fr 1fr !important; gap: 10px !important;
           align-items: stretch !important; list-style: none !important; padding-left: 0 !important; padding-right: 0 !important; }
-        .thyme-grid > * { width: auto !important; max-width: none !important; min-width: 0 !important; margin: 0 !important;
+        html body .thyme-grid > * { width: auto !important; max-width: none !important; min-width: 0 !important; margin: 0 !important;
           flex: none !important; padding: 0 !important; }
-        .CouponCardNew { height: 100% !important; border-radius: 16px !important; border: 0 !important;
+        html body .CouponCardNew { height: 100% !important; border-radius: 16px !important; border: 0 !important;
           border-style: none !important; background: #1A1D1A !important; box-shadow: none !important; overflow: hidden !important; }
-        .CouponCard-content { padding: 10px !important; margin: 0 !important; width: auto !important;
+        html body .CouponCard-content { padding: 10px !important; margin: 0 !important; width: auto !important;
           display: flex !important; flex-direction: column !important; height: 100% !important; box-sizing: border-box !important; }
-        .CouponCard-content > .flex-row { flex-direction: column !important; align-items: flex-start !important; gap: 8px !important; }
-        .CouponCard-content button[data-testid^="CouponCard-image"]
+        html body .CouponCard-content > .flex-row { flex-direction: column !important; align-items: flex-start !important; gap: 8px !important; }
+        html body .CouponCard-content button[data-testid^="CouponCard-image"]
           { width: 64px !important; height: 64px !important; min-height: 0 !important; padding: 0 !important;
             border-radius: 12px !important; overflow: hidden !important; background: #fff !important; }
-        .CouponCard-content .CouponCard-image { width: 64px !important; height: 64px !important; }
-        .CouponCard-content .CouponCard-image img { width: 56px !important; height: 56px !important; object-fit: contain !important; }
-        .CouponCard-Info { padding: 0 !important; width: 100% !important; overflow: visible !important; }
-        .CouponCard-Infos { margin: 0 !important; }
-        .CouponCard-heading, .CouponCard-heading *
+        html body .CouponCard-content .CouponCard-image { width: 64px !important; height: 64px !important; }
+        html body .CouponCard-content .CouponCard-image img { width: 56px !important; height: 56px !important; object-fit: contain !important; }
+        html body .CouponCard-Info { padding: 0 !important; width: 100% !important; overflow: visible !important; }
+        html body .CouponCard-Infos { margin: 0 !important; }
+        html body .CouponCard-heading, html body .CouponCard-heading *
           { font-size: 14px !important; line-height: 1.3 !important; font-weight: 700 !important; margin: 0 0 4px !important;
             white-space: normal !important; overflow: visible !important; text-overflow: clip !important;
             -webkit-line-clamp: unset !important; font-family: Roboto, system-ui, sans-serif !important; }
-        .CouponCard-Description { display: none !important; }
-        .CouponCard-Info [class*="CouponExpiration"], .CouponCard-Info [class*="CouponExpiration"] ~ span
+        html body .CouponCard-Description { display: none !important; }
+        html body .CouponCard-Info [class*="CouponExpiration"], html body .CouponCard-Info [class*="CouponExpiration"] ~ span
           { font-size: 12px !important; line-height: 1.3 !important; }
-        .ButtonFeedback-empty { display: none !important; }
-        .CouponCard-ButtonSection { height: auto !important; margin-top: auto !important; padding-top: 8px !important;
+        html body .ButtonFeedback-empty { display: none !important; }
+        html body .CouponCard-ButtonSection { height: auto !important; margin-top: auto !important; padding-top: 8px !important;
           flex-direction: column !important; gap: 6px !important; }
-        .CouponCard-ButtonSection button { position: static !important; width: 100% !important; min-height: 40px !important;
+        html body .CouponCard-ButtonSection button { position: static !important; width: 100% !important; min-height: 40px !important;
           height: 40px !important; margin: 0 !important; padding: 0 8px !important; justify-content: center !important;
           font-size: 14px !important; border-radius: 999px !important; }
-        .CouponCard-viewQualifyingProduct { display: none !important; }
-        .CouponActionButton { background: transparent !important; border: 2px solid #D4F25A !important; color: #D4F25A !important; font-weight: 700 !important; }
-        .CouponActionButton * { color: #D4F25A !important; background: transparent !important; }
-        .CouponActionButton.thyme-clipped { border-color: #4a514a !important; color: #A3A89F !important; }
-        .CouponActionButton.thyme-clipped * { color: #A3A89F !important; }
+        html body [class*="CouponCard-viewQualifyingProduct"], html body [data-testid^="ShopAllItems"] { display: none !important; }
+        html body .CouponActionButton { background: transparent !important; border: 2px solid #D4F25A !important; color: #D4F25A !important; font-weight: 700 !important; }
+        html body .CouponActionButton * { color: #D4F25A !important; background: transparent !important; }
+        html body .CouponActionButton.thyme-clipped { border-color: #4a514a !important; color: #A3A89F !important; }
+        html body .CouponActionButton.thyme-clipped * { color: #A3A89F !important; }
     """.trimIndent()
 
     // The style sheet, plus two jobs the style sheet can't do by name:
@@ -727,7 +727,14 @@ object KingSoopersStyle {
               return out;
             }
             var p = card.parentElement;
-            return '\ncardParent=' + (p ? p.tagName.toLowerCase() + '.' + String(p.className).slice(0, 60) + ' kids=' + p.children.length : '') +
+            var g = document.querySelector('.thyme-grid');
+            var gi = g ? g.tagName.toLowerCase() + '.' + String(g.className).slice(0, 80) + ' kids=' + g.children.length +
+              ' display=' + getComputedStyle(g).display + ' w=' + Math.round(g.getBoundingClientRect().width) : 'none';
+            var up = '';
+            for (var a = card, d = 0; a && a !== document.body && d < 8; a = a.parentElement, d++)
+              up += '\n  ^ ' + a.tagName.toLowerCase() + '.' + String(a.className).slice(0, 60) + ' kids=' + a.children.length +
+                ' cards=' + a.querySelectorAll('.CouponCardNew').length + ' ' + getComputedStyle(a).display + ' w=' + Math.round(a.getBoundingClientRect().width);
+            return '\ngrid=' + gi + up + '\ncardParent=' + (p ? p.tagName.toLowerCase() + '.' + String(p.className).slice(0, 60) + ' kids=' + p.children.length : '') +
               '\ncard:' + walk(card, 0).slice(0, 5000);
           }
           function pwInfo() {
