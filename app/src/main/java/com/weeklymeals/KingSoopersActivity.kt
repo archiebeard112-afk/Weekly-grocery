@@ -462,16 +462,43 @@ object KingSoopersStyle {
         input, select, textarea { border-radius: 12px !important; }
         [class*="Card" i] { border-radius: 16px !important; }
         body { padding-top: 0 !important; }
-        .thyme-coupon { padding: 12px 14px !important; min-height: 0 !important; height: auto !important; }
-        .thyme-coupon * { min-height: 0 !important; }
-        .thyme-coupon h1, .thyme-coupon h2, .thyme-coupon h3, .thyme-coupon h4, .thyme-coupon p,
-        .thyme-coupon span, .thyme-coupon div, .thyme-coupon a
-          { font-size: 15px !important; line-height: 1.3 !important; white-space: normal !important;
-            text-overflow: clip !important; -webkit-line-clamp: unset !important; overflow-wrap: anywhere; }
-        .thyme-coupon .thyme-title { font-size: 17px !important; font-weight: 700 !important; overflow: visible !important; }
-        .thyme-coupon img { max-width: 88px !important; max-height: 88px !important; width: auto !important; height: auto !important; }
-        .thyme-coupon button, .thyme-coupon a[role="button"]
-          { min-height: 44px !important; height: auto !important; padding: 8px 16px !important; font-size: 15px !important; }
+        /* Coupons as two-column tiles (Archie's pick "C"), using King Soopers' own card class names:
+           picture on top, the name once (their description repeats it), end date, then a full-width Clip.
+           Colors stay dark or lime text only: the phone's dark mode turns light fills (like a lime button) dark green. */
+        .thyme-grid { display: grid !important; grid-template-columns: 1fr 1fr !important; gap: 10px !important;
+          align-items: stretch !important; list-style: none !important; padding-left: 0 !important; padding-right: 0 !important; }
+        .thyme-grid > * { width: auto !important; max-width: none !important; min-width: 0 !important; margin: 0 !important;
+          flex: none !important; padding: 0 !important; }
+        .CouponCardNew { height: 100% !important; border-radius: 16px !important; border: 0 !important;
+          border-style: none !important; background: #1A1D1A !important; box-shadow: none !important; overflow: hidden !important; }
+        .CouponCard-content { padding: 10px !important; margin: 0 !important; width: auto !important;
+          display: flex !important; flex-direction: column !important; height: 100% !important; box-sizing: border-box !important; }
+        .CouponCard-content > .flex-row { flex-direction: column !important; align-items: flex-start !important; gap: 8px !important; }
+        .CouponCard-content button[data-testid^="CouponCard-image"]
+          { width: 64px !important; height: 64px !important; min-height: 0 !important; padding: 0 !important;
+            border-radius: 12px !important; overflow: hidden !important; background: #fff !important; }
+        .CouponCard-content .CouponCard-image { width: 64px !important; height: 64px !important; }
+        .CouponCard-content .CouponCard-image img { width: 56px !important; height: 56px !important; object-fit: contain !important; }
+        .CouponCard-Info { padding: 0 !important; width: 100% !important; overflow: visible !important; }
+        .CouponCard-Infos { margin: 0 !important; }
+        .CouponCard-heading, .CouponCard-heading *
+          { font-size: 14px !important; line-height: 1.3 !important; font-weight: 700 !important; margin: 0 0 4px !important;
+            white-space: normal !important; overflow: visible !important; text-overflow: clip !important;
+            -webkit-line-clamp: unset !important; font-family: Roboto, system-ui, sans-serif !important; }
+        .CouponCard-Description { display: none !important; }
+        .CouponCard-Info [class*="CouponExpiration"], .CouponCard-Info [class*="CouponExpiration"] ~ span
+          { font-size: 12px !important; line-height: 1.3 !important; }
+        .ButtonFeedback-empty { display: none !important; }
+        .CouponCard-ButtonSection { height: auto !important; margin-top: auto !important; padding-top: 8px !important;
+          flex-direction: column !important; gap: 6px !important; }
+        .CouponCard-ButtonSection button { position: static !important; width: 100% !important; min-height: 40px !important;
+          height: 40px !important; margin: 0 !important; padding: 0 8px !important; justify-content: center !important;
+          font-size: 14px !important; border-radius: 999px !important; }
+        .CouponCard-viewQualifyingProduct { display: none !important; }
+        .CouponActionButton { background: transparent !important; border: 2px solid #D4F25A !important; color: #D4F25A !important; font-weight: 700 !important; }
+        .CouponActionButton * { color: #D4F25A !important; background: transparent !important; }
+        .CouponActionButton.thyme-clipped { border-color: #4a514a !important; color: #A3A89F !important; }
+        .CouponActionButton.thyme-clipped * { color: #A3A89F !important; }
     """.trimIndent()
 
     // The style sheet, plus two jobs the style sheet can't do by name:
@@ -581,6 +608,7 @@ object KingSoopersStyle {
                       var t2 = k2.querySelector('h1, h2, h3, h4, [class*="title" i], [class*="Title"]');
                       if (t2) t2.classList.add('thyme-title');
                     }
+                    clips[c].classList.toggle('thyme-clipped', /^(Unclip|Clipped)$/i.test((clips[c].innerText || '').trim()));
                     break;
                   }
                 }
@@ -631,6 +659,11 @@ object KingSoopersStyle {
               if (holder) holder.classList.add('thyme-hide');
             }
             // Their site footer goes, but a bottom bar holding the checkout / continue button stays.
+            // Two coupon tiles to a row: the box whose parent holds several cards is one cell of the grid.
+            var first = document.querySelector('.CouponCardNew');
+            for (var cell = first; cell && cell.parentElement && cell.parentElement !== document.body; cell = cell.parentElement) {
+              if (cell.parentElement.querySelectorAll('.CouponCardNew').length >= 2) { cell.parentElement.classList.add('thyme-grid'); break; }
+            }
             var foots = document.querySelectorAll('footer, [role="contentinfo"]');
             for (var f = 0; f < foots.length; f++) {
               if (!/Check ?out|Continue|Place Order|Reserve|Estimated Total/i.test(foots[f].innerText || '')) foots[f].classList.add('thyme-hide');
