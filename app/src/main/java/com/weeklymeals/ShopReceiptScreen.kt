@@ -20,7 +20,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.ShoppingCart
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.material3.Button
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
@@ -66,6 +71,12 @@ fun receiptTime(millis: Long): String = SimpleDateFormat("EEE, MMM d · h:mm a",
 fun ShopReceiptScreen(vm: MealsViewModel, receipt: ShopReceipt, listState: LazyListState) {
     val ctx = LocalContext.current
     var menu by remember { mutableStateOf(false) }
+    // Back from checkout without the confirmation page showing: ask whether the order went through.
+    var ask by rememberSaveable { mutableStateOf(false) }
+    val ordered = receipt.orderedAt > 0L
+    val checkout = rememberLauncherForActivityResult(OpenKingSoopers()) { outcome ->
+        if (outcome == KsOutcome.Ordered) { vm.markOrdered(); ask = false } else if (receipt.orderedAt == 0L) ask = true
+    }
     val byAisle = receipt.lines.groupBy { it.aisle }
     val sections = Logic.AISLES.mapNotNull { a -> byAisle[a]?.let { a to it } } +
         byAisle.filterKeys { it !in Logic.AISLES }.toList()
@@ -79,7 +90,13 @@ fun ShopReceiptScreen(vm: MealsViewModel, receipt: ShopReceipt, listState: LazyL
             item(key = "r_header") {
                 val n = receipt.count
                 val sent = if (receipt.updatedAt > receipt.sentAt) "Updated ${receiptTime(receipt.updatedAt)}" else "Sent ${receiptTime(receipt.sentAt)}"
-                PageHeader("Receipt", "In your cart", sub = "$sent · $n item${if (n == 1) "" else "s"}") {
+                PageHeader(
+                    "Receipt", if (ordered) "Ordered" else "In your cart",
+                    sub = if (ordered) "Ordered ${receiptTime(receipt.orderedAt)} · $n item${if (n == 1) "" else "s"}"
+                    else "$sent · $n item${if (n == 1) "" else "s"}",
+                ) {
+                    CouponsButton()
+                    Spacer(Modifier.width(Space.S))
                     Box {
                         IconButton(
                             onClick = { menu = true },
@@ -91,9 +108,15 @@ fun ShopReceiptScreen(vm: MealsViewModel, receipt: ShopReceipt, listState: LazyL
                                 onClick = { vm.setShopMore(true); menu = false },
                             )
                             DropdownMenuItem(
-                                text = { Text("Open King Soopers cart") },
-                                onClick = { openKingSoopersCart(ctx); menu = false },
+                                text = { Text("Check out on King Soopers") },
+                                onClick = { checkout.launch(KsPage.Checkout); menu = false },
                             )
+                            if (ordered) {
+                                DropdownMenuItem(
+                                    text = { Text("Mark as not ordered") },
+                                    onClick = { vm.markOrdered(false); menu = false },
+                                )
+                            }
                             DropdownMenuItem(
                                 text = { Text("Clear receipt (back to the list)") },
                                 onClick = { vm.clearReceipt(); menu = false },
@@ -117,6 +140,9 @@ fun ShopReceiptScreen(vm: MealsViewModel, receipt: ShopReceipt, listState: LazyL
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
+            }
+            if (ask && !ordered) {
+                item(key = "r_ask") { OrderedPrompt(onYes = { vm.markOrdered(); ask = false }, onNo = { ask = false }) }
             }
             item(key = "r_paper") {
                 Column(
@@ -164,13 +190,20 @@ fun ShopReceiptScreen(vm: MealsViewModel, receipt: ShopReceipt, listState: LazyL
         Row(
             Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background).padding(horizontal = 16.dp, vertical = 10.dp),
         ) {
-            Button(
-                onClick = { openKingSoopersCart(ctx) },
-                modifier = Modifier.weight(1f).height(48.dp),
-            ) {
-                Icon(Icons.Filled.ShoppingCart, null, Modifier.size(20.dp))
-                Spacer(Modifier.width(8.dp))
-                Text("Open King Soopers cart", fontWeight = FontWeight.Bold)
+            if (ordered) {
+                OutlinedButton(
+                    onClick = { checkout.launch(KsPage.Checkout) },
+                    modifier = Modifier.weight(1f).height(48.dp),
+                ) { Text("Open King Soopers", fontWeight = FontWeight.Bold) }
+            } else {
+                Button(
+                    onClick = { checkout.launch(KsPage.Checkout) },
+                    modifier = Modifier.weight(1f).height(48.dp),
+                ) {
+                    Icon(Icons.Filled.ShoppingCart, null, Modifier.size(20.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("Check out on King Soopers", fontWeight = FontWeight.Bold)
+                }
             }
         }
     }
@@ -214,4 +247,45 @@ private fun DashedRule() {
             )
         },
     )
+}
+
+/** "Did you place the order?" after closing King Soopers checkout. */
+@Composable
+private fun OrderedPrompt(onYes: () -> Unit, onNo: () -> Unit) {
+    Column(
+        Modifier.fillMaxWidth().padding(top = Space.M).clip(RoundedCornerShape(16.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainer).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Row(verticalAlignment = Alignment.Top) {
+            Icon(Icons.Filled.Check, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
+            Spacer(Modifier.width(10.dp))
+            Column {
+                Text("Did you place the order?", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                Text(
+                    "Mark it so this receipt shows it's ordered.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = onYes, modifier = Modifier.weight(1f).height(44.dp)) { Text("Yes, ordered", fontWeight = FontWeight.Bold) }
+            OutlinedButton(onClick = onNo, modifier = Modifier.weight(1f).height(44.dp)) { Text("Not yet") }
+        }
+    }
+}
+
+/** Opens King Soopers' digital coupons inside the app; clipped ones come off at checkout. */
+@Composable
+fun CouponsButton() {
+    val ctx = LocalContext.current
+    TextButton(
+        onClick = {
+            ctx.startActivity(
+                android.content.Intent(ctx, KingSoopersActivity::class.java)
+                    .putExtra(KingSoopersActivity.EXTRA_PAGE, KsPage.Coupons.name),
+            )
+        },
+        modifier = Modifier.height(40.dp).clip(Radius.Pill).background(MaterialTheme.colorScheme.surfaceContainer),
+    ) { Text("Coupons", fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface) }
 }

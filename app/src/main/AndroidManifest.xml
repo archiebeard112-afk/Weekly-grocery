@@ -59,6 +59,13 @@
             android:showWhenLocked="true"
             android:turnScreenOn="true"
             android:theme="@style/Theme.WeeklyMeals.Alert" />
+        <!-- King Soopers checkout and coupons inside the app (dark theme so their page is darkened too) -->
+        <activity
+            android:name=".KingSoopersActivity"
+            android:exported="false"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
+            android:windowSoftInputMode="adjustResize"
+            android:theme="@style/Theme.WeeklyMeals.Store" />
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.files"

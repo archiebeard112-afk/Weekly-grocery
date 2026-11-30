@@ -1033,6 +1033,11 @@ class MealsViewModel(app: Application) : AndroidViewModel(app) {
     /** Opens the Shop list again (just what isn't on the receipt yet) to add more to the cart. */
     fun setShopMore(on: Boolean) = edit { it.copy(shopMore = on) }
 
+    /** You placed the order on King Soopers: the receipt says so. */
+    fun markOrdered(ordered: Boolean = true) = edit { s ->
+        s.receipt?.let { s.copy(receipt = it.copy(orderedAt = if (ordered) System.currentTimeMillis() else 0L)) } ?: s
+    }
+
     /** Drops this week's receipt so the Shop tab is a shopping list again (Finish week does this too). */
     fun clearReceipt() = edit { it.copy(receipt = null, shopMore = false) }
 
@@ -2433,7 +2438,7 @@ class MealsViewModel(app: Application) : AndroidViewModel(app) {
                     }
                     val old = s.receipt
                     val receipt = if (old == null) ShopReceipt(now, now, sent)
-                    else old.copy(updatedAt = now, lines = old.lines.filter { o -> sent.none { it.term == o.term } } + sent)
+                    else old.copy(updatedAt = now, orderedAt = 0L, lines = old.lines.filter { o -> sent.none { it.term == o.term } } + sent)
                     s.copy(
                         kroger = s.kroger.copy(choices = s.kroger.choices + newChoices), bought = bought,
                         pantry = refilled(s.pantry, chosen.filter { it.term in kitchenTerms }),

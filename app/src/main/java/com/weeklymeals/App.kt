@@ -2210,15 +2210,13 @@ private fun HistoryScreen(vm: MealsViewModel, st: UserState, onBack: () -> Unit)
 
 const val KING_SOOPERS_CART = "https://www.kingsoopers.com/cart"
 
-/** Opens the King Soopers cart: in their app if it handles the link, otherwise the browser. */
+/** Opens the King Soopers cart and checkout inside the app (or the Chrome panel if they block that). */
 fun openKingSoopersCart(ctx: android.content.Context) {
-    try {
-        ctx.startActivity(
-            android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(KING_SOOPERS_CART))
-                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
-        )
-    } catch (_: android.content.ActivityNotFoundException) {
-    }
+    ctx.startActivity(
+        android.content.Intent(ctx, KingSoopersActivity::class.java)
+            .putExtra(KingSoopersActivity.EXTRA_PAGE, KsPage.Checkout.name)
+            .addFlags(if (ctx is android.app.Activity) 0 else android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
+    )
 }
 
 /** A search box's text and filter chips, kept while you open a recipe and come back. */
