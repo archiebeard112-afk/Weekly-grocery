@@ -95,8 +95,6 @@ fun ShopReceiptScreen(vm: MealsViewModel, receipt: ShopReceipt, listState: LazyL
                     sub = if (ordered) "Ordered ${receiptTime(receipt.orderedAt)} · $n item${if (n == 1) "" else "s"}"
                     else "$sent · $n item${if (n == 1) "" else "s"}",
                 ) {
-                    CouponsButton()
-                    Spacer(Modifier.width(Space.S))
                     Box {
                         IconButton(
                             onClick = { menu = true },
@@ -108,9 +106,19 @@ fun ShopReceiptScreen(vm: MealsViewModel, receipt: ShopReceipt, listState: LazyL
                                 onClick = { vm.setShopMore(true); menu = false },
                             )
                             DropdownMenuItem(
+                                text = { Text("Coupons") },
+                                onClick = { openKingSoopersCoupons(ctx); menu = false },
+                            )
+                            DropdownMenuItem(
                                 text = { Text("Check out on King Soopers") },
                                 onClick = { checkout.launch(KsPage.Checkout); menu = false },
                             )
+                            if (KingSoopers.useChrome(ctx)) {
+                                DropdownMenuItem(
+                                    text = { Text("Use the app's King Soopers view again") },
+                                    onClick = { KingSoopers.forgetChrome(ctx); menu = false },
+                                )
+                            }
                             if (ordered) {
                                 DropdownMenuItem(
                                     text = { Text("Mark as not ordered") },
@@ -276,16 +284,24 @@ private fun OrderedPrompt(onYes: () -> Unit, onNo: () -> Unit) {
 }
 
 /** Opens King Soopers' digital coupons inside the app; clipped ones come off at checkout. */
+fun openKingSoopersCoupons(ctx: android.content.Context) {
+    ctx.startActivity(
+        android.content.Intent(ctx, KingSoopersActivity::class.java)
+            .putExtra(KingSoopersActivity.EXTRA_PAGE, KsPage.Coupons.name),
+    )
+}
+
+/** Shop list: a round ticket button beside ⋮ in the "Add an item" row. */
 @Composable
 fun CouponsButton() {
     val ctx = LocalContext.current
-    TextButton(
-        onClick = {
-            ctx.startActivity(
-                android.content.Intent(ctx, KingSoopersActivity::class.java)
-                    .putExtra(KingSoopersActivity.EXTRA_PAGE, KsPage.Coupons.name),
-            )
-        },
-        modifier = Modifier.height(40.dp).clip(Radius.Pill).background(MaterialTheme.colorScheme.surfaceContainer),
-    ) { Text("Coupons", fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface) }
+    IconButton(
+        onClick = { openKingSoopersCoupons(ctx) },
+        modifier = Modifier.size(40.dp).clip(Radius.Pill).background(MaterialTheme.colorScheme.surfaceContainer),
+    ) {
+        Icon(
+            androidx.compose.ui.res.painterResource(R.drawable.ic_coupon), "Coupons",
+            tint = Look.Lime, modifier = Modifier.size(22.dp),
+        )
+    }
 }
