@@ -531,6 +531,16 @@ object KingSoopersStyle {
             }
             return best;
           }
+          // Never hide anything holding the order's own buttons (Check Out Delivery, Continue, Place Order).
+          var orderBtn = /^(Check ?Out\b|Continue(?! Shopping)|Place Order|Reserve)/i;
+          function holdsOrderButton(el) {
+            var bs = el.querySelectorAll('button, a, [role="button"]');
+            for (var i = 0; i < bs.length; i++) if (orderBtn.test((bs[i].textContent || '').trim())) return true;
+            return false;
+          }
+          function hideEl(el) {
+            if (el && !holdsOrderButton(el)) el.classList.add('thyme-hide');
+          }
           function isPage(n) {
             return n.parentElement === document.body || n.tagName === 'MAIN' ||
               !!n.querySelector('main, [role="main"], h1') || /^(root|app|__next|content)$/i.test(n.id || '');
@@ -591,7 +601,7 @@ object KingSoopersStyle {
             var hid = document.querySelectorAll('.thyme-hide');
             for (var z = 0; z < hid.length; z++) if (isPage(hid[z])) hid[z].classList.remove('thyme-hide');
             var bar = cart && topBar(cart);
-            if (bar) bar.classList.add('thyme-hide');
+            if (bar) hideEl(bar);
             if (coupons) {
               var btns = document.querySelectorAll('button, a');
               for (var i = 0; i < btns.length; i++) {
@@ -601,7 +611,7 @@ object KingSoopersStyle {
                   for (var n = b; n && n !== document.body; n = n.parentElement) {
                     var r = n.getBoundingClientRect();
                     if (r.height > 180) break;
-                    if (r.width >= window.innerWidth * 0.9) { n.classList.add('thyme-hide'); break; }
+                    if (r.width >= window.innerWidth * 0.9) { hideEl(n); break; }
                   }
                 }
               }
@@ -661,7 +671,7 @@ object KingSoopersStyle {
                 if (keep.test(mt.replace(/Continue Shopping/ig, ''))) break;
                 if (mr.width >= window.innerWidth * 0.8) box = m;
               }
-              if (box) box.classList.add('thyme-hide');
+              if (box) hideEl(box);
             }
             // Picture banners (coupons' Top Deals, the cart's holiday ad): a wide, short box around a big
             // picture with no buttons or text fields in it.
@@ -681,7 +691,7 @@ object KingSoopersStyle {
                 if (keep.test(u.innerText || '')) break;
                 if (ur.width >= window.innerWidth * 0.8 && ur.width / Math.max(ur.height, 1) > 1.6) holder = u;
               }
-              if (holder) holder.classList.add('thyme-hide');
+              if (holder) hideEl(holder);
             }
             // Their site footer goes, but a bottom bar holding the checkout / continue button stays.
             // Two coupon tiles to a row: the box whose parent holds several cards is one cell of the grid.
@@ -691,7 +701,7 @@ object KingSoopersStyle {
             }
             var foots = document.querySelectorAll('footer, [role="contentinfo"]');
             for (var f = 0; f < foots.length; f++) {
-              if (!/Check ?out|Continue|Place Order|Reserve|Estimated Total/i.test(foots[f].innerText || '')) foots[f].classList.add('thyme-hide');
+              if (!/Check ?out|Continue|Place Order|Reserve|Estimated Total/i.test(foots[f].innerText || '')) hideEl(foots[f]);
             }
             // Boxes left empty by the hiding above would leave a gap: hide them too.
             var hs = document.querySelectorAll('.thyme-hide');
@@ -703,9 +713,12 @@ object KingSoopersStyle {
                   if (!c2.classList.contains('thyme-hide') && c2.offsetHeight > 0 && c2.tagName !== 'SCRIPT' && c2.tagName !== 'STYLE') { shown = true; break; }
                 }
                 if (shown) break;
-                pn.classList.add('thyme-hide');
+                hideEl(pn);
               }
             }
+            // Undo any earlier hide (from before the button loaded) that now holds an order button.
+            var hz2 = document.querySelectorAll('.thyme-hide');
+            for (var y = 0; y < hz2.length; y++) if (holdsOrderButton(hz2[y])) hz2[y].classList.remove('thyme-hide');
             if (window.ThymeTable) {
               var txt = document.body ? document.body.innerText : '';
               window.ThymeTable.signedOut(/Sign In To Clip|Sign in to clip|Sign In to Check ?out/.test(txt));
