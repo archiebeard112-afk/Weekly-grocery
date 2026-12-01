@@ -111,7 +111,9 @@ fun MealsViewModel.weekShares(st: UserState): Map<String, Share> {
             perMeal.values.all { m -> m[term]?.let { Shares.wholePieces(it) } ?: true }
     }.toSet()
     // Already on hand (Kitchen has enough, or you said you have it): every meal just uses what's there.
-    val onHand = terms.filter { t -> groups[t]?.let { isHave(st, it) } ?: false }.toSet()
+    // Not meat: a pack from the freezer (or one you already have) is still split, so the first meal
+    // uses its part and saves the rest ("save ½ lb ground beef for Tue").
+    val onHand = terms.filter { t -> !Packs.weighed(t) && groups[t]?.let { isHave(st, it) } ?: false }.toSet()
     val out = terms.filter { it !in st.usedAll && !Shares.isStaple(it) && it !in ownPieces && it !in onHand }.associateWith { term ->
         val meals = order.filter { term in perMeal.getValue(it) }
         val pack = if (Packs.weighed(term)) groups[term]?.let { g -> shopPack(st, g) }?.let { m ->

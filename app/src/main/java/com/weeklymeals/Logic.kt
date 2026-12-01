@@ -413,6 +413,9 @@ object Logic {
         return out.ifEmpty { n }
     }
 
+    /** "Lean", "extra-lean", "93% lean" or "80/20" in front of ground meat: the same ground beef. */
+    private val leanGround = Regex("^(?:(?:extra[- ]?)?lean|\\d+\\s*%\\s*(?:lean)?|\\d+/\\d+)\\s+(?=ground )")
+
     fun searchTerm(name: String): String = termMemo.getOrPut(name) { searchTermOf(name) }
 
     /** [buyAs] for a name, also tried in the singular ("onions" is "onion": yellow onions). */
@@ -436,6 +439,7 @@ object Logic {
             n = if (first.contains(" ") || rest.size == 1) first else "$first ${rest.drop(1).joinToString(" ")}"
         }
         n = stripPieceWords(n)
+        n = n.replace(leanGround, "")           // "93% lean ground beef" -> "ground beef"
         synonym(n)?.let { return it }
         val stripped = n.replace(prepWords, " ").replace(Regex("\\s+"), " ").trim()
         synonym(stripped)?.let { return it }

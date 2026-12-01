@@ -276,6 +276,23 @@ object Cook {
         return found.sortedBy { it.first }
     }
 
+    /**
+     * Which of [groups] (each one ingredient's names) a step mentions, in the order the step names them.
+     * Longer names claim their words first, so "beef broth" isn't also the ground beef.
+     */
+    fun <K> mentionedGroups(step: String, groups: Map<K, List<String>>): List<K> {
+        val claimed = mutableListOf<Pair<IntRange, K>>()
+        for (tier in 0..1) {
+            groups.flatMap { (k, names) -> names.mapNotNull { n -> phrases(n).getOrNull(tier)?.firstOrNull()?.let { it to k } } }
+                .distinct().sortedByDescending { it.first.length }.forEach { (phrase, k) ->
+                    Regex("\\b" + Regex.escape(phrase) + "(e?s)?\\b", RegexOption.IGNORE_CASE).findAll(step).forEach { m ->
+                        if (claimed.none { (r, _) -> r.first <= m.range.last && m.range.first <= r.last }) claimed += m.range to k
+                    }
+                }
+        }
+        return claimed.sortedBy { it.first.first }.map { it.second }.distinct()
+    }
+
     /** True if the side's first step comes before the main dish's first step. */
     fun sideFirst(steps: List<CookStep>): Boolean = steps.firstOrNull()?.isSide == true
 }
@@ -372,7 +389,7 @@ fun CookScreen(
                         )
                         // This step uses something split with another meal: how much to use now.
                         // Led by the leftover icon (circling arrows).
-                        if (!done) shareForStep(vm, st, id, step.text)?.let { note ->
+                        if (!done) sharesForStep(vm, st, id, step.text).forEach { note ->
                             Row(Modifier.padding(start = 34.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                                 LeftoverIcon(Modifier.padding(end = 4.dp).size(14.dp), MaterialTheme.colorScheme.tertiary)
                                 Text(
@@ -610,20 +627,23 @@ internal fun MiniCook(vm: MealsViewModel, st: UserState, id: Int, onOpenApp: () 
 
 
 
-/** "🔁 Use ½ lb · save the rest for Thu" (or "the ½ lb saved from Mon") if this step uses a shared ingredient. */
-private fun shareForStep(vm: MealsViewModel, st: UserState, id: Int, text: String): String? {
-    if (id !in st.week) return null
-    val t = text.lowercase()
-    val sh = vm.weekShares(st).values.firstOrNull { s ->
-        id in s.meals && (t.contains(s.term) || t.contains(s.term.substringAfterLast(' ').trimEnd('s')))
-    } ?: return null
+/**
+ * "Use ½ lb ground beef · save the rest for Thu" (or "Use the ½ lb ground beef saved from Mon") for each
+ * shared ingredient this step names, in the order the step names them.
+ */
+private fun sharesForStep(vm: MealsViewModel, st: UserState, id: Int, text: String): List<String> {
+    if (id !in st.week) return emptyList()
     val all = vm.recipes(st)
-    val amount = sh.amounts[id] ?: return null
-    return if (sh.meals.first() == id) {
-        val later = sh.meals.drop(1).joinToString(", ") { Shares.mealLabel(st, it, all[it]?.name ?: "").substringBefore(" ·") }
-        "Use $amount ${sh.term} · save the rest for $later"
-    } else {
-        val from = sh.meals.first().let { Shares.mealLabel(st, it, all[it]?.name ?: "").substringBefore(" ·") }
-        "Use the $amount ${sh.term} saved from $from"
+    val r = all[id] ?: return emptyList()
+    val ings = r.ingredients + (st.sides[id]?.let { vm.sideMap[it] }?.ingredients ?: emptyList())
+    val shares = vm.weekShares(st).values.filter { id in it.meals && it.meals.size > 1 && it.amounts[id] != null }
+    if (shares.isEmpty()) return emptyList()
+    // Each share by its shopping term and the names this recipe uses for it ("Ground beef", "Onion").
+    val names = shares.associateWith { s -> (listOf(s.term) + ings.filter { Logic.searchTerm(it.name) == s.term }.map { it.name }).distinct() }
+    fun day(m: Int) = Shares.mealLabel(st, m, all[m]?.name ?: "").substringBefore(" ·")
+    return Cook.mentionedGroups(text, names).map { sh ->
+        val amount = sh.amounts.getValue(id)
+        if (sh.meals.first() == id) "Use $amount ${sh.term} · save the rest for " + sh.meals.drop(1).joinToString(", ") { day(it) }
+        else "Use the $amount ${sh.term} saved from ${day(sh.meals.first())}"
     }
 }
