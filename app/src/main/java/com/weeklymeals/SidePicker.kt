@@ -72,7 +72,9 @@ internal fun SidePicker(vm: MealsViewModel, st: UserState, r: Recipe, onOnlineSi
         vm.searchSideWeb(query)
     }
     val close = { vm.sidePicker.value = null; vm.suggestions.value = emptyList() }
-    val pick: (String?) -> Unit = { key -> vm.chooseSide(id, key); close() }
+    // Normal or double the main dish, saved along with the side you pick.
+    var double by remember(id) { mutableStateOf(id in st.doubled) }
+    val pick: (String?) -> Unit = { key -> vm.chooseSide(id, key); vm.setDouble(id, double); close() }
     val q = query.trim().lowercase()
 
     // One row per side: tap to preview, ✓ to add right away; in Edit mode, ✕ to remove.
@@ -87,7 +89,7 @@ internal fun SidePicker(vm: MealsViewModel, st: UserState, r: Recipe, onOnlineSi
     preview?.let { sd ->
         val fav = vm.isFavSide(st, sd.key)
         SidePreview(
-            vm, st, sd, onUse = { size -> vm.chooseSide(id, sd.key, size); close() }, onBack = { preview = null },
+            vm, st, sd, onUse = { size -> vm.chooseSide(id, sd.key, size); vm.setDouble(id, double); close() }, onBack = { preview = null },
             // Sides you added are always in Favorites; built-in ones get a ♥.
             fav = if (vm.isBuiltInSide(sd.key)) fav else null,
             onFav = { if (fav) vm.removeFavSide(sd.key) else vm.addFavSide(sd.key) },
@@ -105,6 +107,7 @@ internal fun SidePicker(vm: MealsViewModel, st: UserState, r: Recipe, onOnlineSi
         actions = listOf(DialogAction("Cancel", onClick = close)),
     ) {
             Column {
+                if (!Logic.isQuick(r)) MakeChoice(double, { double = it }, Modifier.padding(bottom = 8.dp), "How much to make:")
                 CompactSearch(query, { query = it }, placeholder = "Find a side", icon = Icons.Filled.Search)
 
                 if (q.length >= 2) {
@@ -246,6 +249,16 @@ internal fun SideSizeChoice(size: Int, onPick: (Int) -> Unit, modifier: Modifier
         listOf(Logic.SIDE_HALF to "Half", Logic.SIDE_NORMAL to "Normal", Logic.SIDE_DOUBLE to "Double").forEach { (key, label) ->
             FilterChip(selected = size == key, onClick = { onPick(key) }, label = { Text(label) })
         }
+    }
+}
+
+/** Make: Normal / Double for a planned meal's main dish (see UserState.doubled). */
+@Composable
+internal fun MakeChoice(double: Boolean, onPick: (Boolean) -> Unit, modifier: Modifier = Modifier, label: String = "Make:") {
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(end = 4.dp))
+        FilterChip(selected = !double, onClick = { onPick(false) }, label = { Text("Normal") })
+        FilterChip(selected = double, onClick = { onPick(true) }, label = { Text("Double") })
     }
 }
 

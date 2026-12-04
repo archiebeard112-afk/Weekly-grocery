@@ -469,6 +469,7 @@ fun WeekScreen(
                                     maxLines = 1, overflow = TextOverflow.Ellipsis,
                                 )
                             }
+                            if (r.id in st.doubled) Tag("DOUBLE", MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.onPrimaryContainer)
                             if (isToday) Tag("TONIGHT", Look.Ink, MaterialTheme.colorScheme.primary)
                             else if (usesLeftovers(r.id)) Tag("LEFTOVERS", LEFT_BG, MaterialTheme.colorScheme.primary)
                         }

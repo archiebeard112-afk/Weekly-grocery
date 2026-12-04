@@ -309,7 +309,7 @@ fun CookScreen(
     val side = if (id in st.week) st.sides[id]?.let { vm.sideMap[it] } else null
     val sideName = side?.label?.substringAfter(" ")
     val serv = st.servings
-    val mainServ = Logic.servFor(r, serv)
+    val mainServ = Logic.servFor(r, serv, id in st.doubled)
     val steps = remember(r, side) { Cook.order(r, side) }
     // Amounts scaled to "Cooking for" (recipes you added keep their own), added after each ingredient's first mention.
     val mainPieces = remember(r, mainServ) { Cook.withAmounts(r.steps, r.ingredients.map { Logic.scale(it, mainServ, r.base) }, mainServ.toDouble() / r.base) }
@@ -351,7 +351,7 @@ fun CookScreen(
                 Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll)
                     .padding(horizontal = 18.dp, vertical = 12.dp),
             ) {
-                IngredientsPage(r, side, sideName, serv, sideServ, steps)
+                IngredientsPage(r, side, sideName, mainServ, sideServ, steps)
                 Spacer(Modifier.height(22.dp))
                 Text("Steps", style = MaterialTheme.typography.headlineSmall)
                 Text(
@@ -457,7 +457,7 @@ private fun StepTag(step: CookStep, r: Recipe, side: Side?) {
 }
 
 @Composable
-private fun IngredientsPage(r: Recipe, side: Side?, sideName: String?, serv: Int, sideServ: Int, steps: List<CookStep>) {
+private fun IngredientsPage(r: Recipe, side: Side?, sideName: String?, mainServ: Int, sideServ: Int, steps: List<CookStep>) {
     Text("Ingredients", style = MaterialTheme.typography.titleLarge)
     if (side != null && isStoreSide(side)) {
         // Store-bought: nothing to cook, just a reminder.
@@ -474,7 +474,6 @@ private fun IngredientsPage(r: Recipe, side: Side?, sideName: String?, serv: Int
             color = MaterialTheme.colorScheme.primary,
         )
     }
-    val mainServ = Logic.servFor(r, serv)
     IngredientColumns("${r.name} (for $mainServ)", r.ingredients.map { Logic.scale(it, mainServ, r.base) })
     if (side != null && !isStoreSide(side)) IngredientColumns("${side.label} (side)", side.ingredients.map { Logic.scale(it, sideServ, Logic.SIDE_BASE) })
 }
@@ -547,7 +546,7 @@ internal fun MiniCook(vm: MealsViewModel, st: UserState, id: Int, onOpenApp: () 
     val side = if (id in st.week) st.sides[id]?.let { vm.sideMap[it] } else null
     val sideName = side?.label?.substringAfter(" ")
     val serv = st.servings
-    val mainServ = Logic.servFor(r, serv)
+    val mainServ = Logic.servFor(r, serv, id in st.doubled)
     val steps = remember(r, side) { Cook.order(r, side) }
     val mainPieces = remember(r, mainServ) { Cook.withAmounts(r.steps, r.ingredients.map { Logic.scale(it, mainServ, r.base) }, mainServ.toDouble() / r.base) }
     val sideServ = Logic.sideServ(serv, st.sideSize[id])
