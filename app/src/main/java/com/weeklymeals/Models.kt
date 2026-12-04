@@ -84,6 +84,8 @@ data class UserState(
     val sides: Map<Int, String> = emptyMap(),
     /** How much of each meal's side to make: 1 = half, 4 = double (missing = normal). See [Logic.sideServ]. */
     val sideSize: Map<Int, Int> = emptyMap(),
+    /** Planned meals made at double the amount (twice the servings). Their sides keep their own [sideSize]. */
+    val doubled: Set<Int> = emptySet(),
     val favs: Set<Int> = emptySet(),
     val hidden: Set<Int> = emptySet(),
     val checked: Set<String> = emptySet(),

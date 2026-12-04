@@ -43,6 +43,9 @@ object Logic {
     /** Servings to show a recipe at: ones you added and desserts (a loaf, a pan of bars) keep their own servings, the rest follow Cooking for. */
     fun servFor(r: Recipe, serv: Int): Int = if (r.imported || isDessert(r)) r.base else serv
 
+    /** [servFor], twice over when the meal is made at double ([UserState.doubled]). */
+    fun servFor(r: Recipe, serv: Int, double: Boolean): Int = servFor(r, serv) * (if (double) 2 else 1)
+
     /** What a recipe probably is, from its name: "dessert", "side" or "main". */
     fun guessKind(name: String): String {
         val n = name.lowercase()
@@ -170,6 +173,7 @@ object Logic {
         sideMap: Map<String, Side>,
         serv: Int,
         sideSize: Map<Int, Int> = emptyMap(),
+        doubled: Set<Int> = emptySet(),
     ): List<ShopItem> {
         val merged = LinkedHashMap<String, ShopItem>()
         for (id in week) {
@@ -177,7 +181,7 @@ object Logic {
             val sideIngredients = sides[id]?.let { sideMap[it] }?.ingredients ?: emptyList()
             // Exact amounts here, rounded once when packages are worked out: two recipes with ¼ onion
             // each need 1 onion, not 2 (the recipe page still shows friendly rounded amounts).
-            val all = r.ingredients.map { exact(fixUnit(it), servFor(r, serv), r.base) } +
+            val all = r.ingredients.map { exact(fixUnit(it), servFor(r, serv, id in doubled), r.base) } +
                 sideIngredients.map { exact(fixUnit(it), sideServ(serv, sideSize[id]), SIDE_BASE) }
             for (i in all) {
                 val key = "${i.name}|${i.u}".lowercase() // same as [shopKey]

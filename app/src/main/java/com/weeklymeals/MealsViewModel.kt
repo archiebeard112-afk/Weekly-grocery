@@ -215,6 +215,11 @@ class MealsViewModel(app: Application) : AndroidViewModel(app) {
 
     fun isBuiltInSide(key: String) = key in baseSides
 
+    /** Make meal [id] at double the amount (or back to normal). */
+    fun setDouble(id: Int, double: Boolean) = edit {
+        it.copy(doubled = if (double) it.doubled + id else it.doubled - id)
+    }
+
     /** Half, normal or double the side for meal [id]. */
     fun setSideSize(id: Int, size: Int) = edit {
         it.copy(sideSize = if (size == Logic.SIDE_NORMAL) it.sideSize - id else it.sideSize + (id to size))
@@ -1042,7 +1047,7 @@ class MealsViewModel(app: Application) : AndroidViewModel(app) {
 
     fun removeFromWeek(id: Int) = edit { s ->
         s.copy(
-            week = s.week - id, sides = s.sides - id, days = Logic.dayPlan(s).asMap() - id, dessertDays = s.dessertDays - id,
+            week = s.week - id, sides = s.sides - id, doubled = s.doubled - id, days = Logic.dayPlan(s).asMap() - id, dessertDays = s.dessertDays - id,
             // A quick meal is only ever on the week, so it goes away for good.
             quick = s.quick.filterNot { it.id == id }, quickFreezer = s.quickFreezer - id,
         )
@@ -1056,6 +1061,7 @@ class MealsViewModel(app: Application) : AndroidViewModel(app) {
         val s0 = state.value
         val side = s0.sides[id]
         val size = s0.sideSize[id]
+        val double = id in s0.doubled
         val day = Logic.dayPlan(s0).asMap()[id]
         val dessert = s0.dessertDays[id]
         val quick = s0.quick.firstOrNull { it.id == id }
@@ -1073,6 +1079,7 @@ class MealsViewModel(app: Application) : AndroidViewModel(app) {
                         week = s.week + id,
                         sides = if (side != null) s.sides + (id to side) else s.sides,
                         sideSize = if (size != null) s.sideSize + (id to size) else s.sideSize,
+                        doubled = if (double) s.doubled + id else s.doubled,
                         days = if (free) plan + (id to day!!) else plan,
                         dessertDays = if (dessert != null) s.dessertDays + (id to dessert) else s.dessertDays,
                     )
@@ -1151,6 +1158,7 @@ class MealsViewModel(app: Application) : AndroidViewModel(app) {
             usedAll = emptyMap(),
             days = emptyMap(),
             sides = emptyMap(),
+            doubled = emptySet(),
             checked = emptySet(),
             lastSnacks = if (s.snacks.isEmpty()) s.lastSnacks else s.snacks,
             snacks = emptySet(),
@@ -1254,7 +1262,7 @@ class MealsViewModel(app: Application) : AndroidViewModel(app) {
             val thaw = mutableListOf<ThawItem>()
             // A quick meal linked to the freezer ("Ribs from the freezer") thaws all of that item.
             linked[id]?.let { f -> thaw += ThawItem(f.name, thawAmount(f), r.name) }
-            val items = Logic.shopList(listOf(id), st.sides.filterKeys { it == id }, all, sideMap, st.servings, st.sideSize)
+            val items = Logic.shopList(listOf(id), st.sides.filterKeys { it == id }, all, sideMap, st.servings, st.sideSize, st.doubled)
             items.groupBy { Logic.searchTerm(it.name) }.forEach { (term, list) ->
                 val have = left[term] ?: 0.0
                 if (have <= 1e-6 || !Packs.weighed(term)) return@forEach
@@ -1525,7 +1533,7 @@ class MealsViewModel(app: Application) : AndroidViewModel(app) {
     // ---- Shopping list ---------------------------------------------------------
 
     fun shopItems(st: UserState = state.value): List<ShopItem> =
-        Logic.shopList(st.week, st.sides, recipes(st), sideMap, st.servings, st.sideSize) +
+        Logic.shopList(st.week, st.sides, recipes(st), sideMap, st.servings, st.sideSize, st.doubled) +
             // A shared ingredient you used all of in one meal: buy it again for the others ("… #2").
             st.usedAll.flatMap { (term, used) ->
                 st.week.filter { it != used }.flatMap { id -> mealItems(st, id)[term].orEmpty() }
@@ -2073,7 +2081,7 @@ class MealsViewModel(app: Application) : AndroidViewModel(app) {
 
     /** What the week's meals used, taken out of the pantry (on Finish week). */
     private fun usedUp(s: UserState): List<PantryItem> {
-        val used = Logic.shopList(s.week, s.sides, recipes(s), sideMap, s.servings, s.sideSize)
+        val used = Logic.shopList(s.week, s.sides, recipes(s), sideMap, s.servings, s.sideSize, s.doubled)
             .groupBy { Logic.searchTerm(it.name) }
         return s.pantry.map { found ->
             val items = used[found.term] ?: used[Logic.searchTerm(found.term)] ?: return@map found
@@ -2356,20 +2364,20 @@ class MealsViewModel(app: Application) : AndroidViewModel(app) {
         val key = listOf(
             r.id, r.ingredients.hashCode(), side, st.servings, st.pantry, st.haveTerms, prods.size,
             sales.day, sales.options.size, st.packWeights, if (r.id in st.week) st.week else null, st.sides,
-            st.freezer, st.wholeCuts, st.packCounts, st.usedAll, st.days, st.pantryBuy, st.sideSize,
+            st.freezer, st.wholeCuts, st.packCounts, st.usedAll, st.days, st.pantryBuy, st.sideSize, st.doubled,
         )
         if (costCache.size > 2000) costCache.clear()
         return costCache.getOrPut(key) {
-            val items = Logic.shopList(listOf(r.id), side?.let { mapOf(r.id to it) } ?: emptyMap(), mapOf(r.id to r), sideMap, st.servings, st.sideSize)
+            val items = Logic.shopList(listOf(r.id), side?.let { mapOf(r.id to it) } ?: emptyMap(), mapOf(r.id to r), sideMap, st.servings, st.sideSize, st.doubled)
             // Meat in planned meals shares packs across the week, so we need the week's totals too.
-            val weekItems = if (r.id in st.week) Logic.shopList(st.week, st.sides, recipes(st), sideMap, st.servings, st.sideSize)
+            val weekItems = if (r.id in st.week) Logic.shopList(st.week, st.sides, recipes(st), sideMap, st.servings, st.sideSize, st.doubled)
                 .groupBy { Logic.searchTerm(it.name) } else emptyMap()
             var total = 0.0
             var saved = 0.0
             var known = 0
             val lines = mutableMapOf<String, PriceLine>()
             // Sale prices found for "On sale this week" win over everything else.
-            val onSale = Sales.lines(r, st.servings, sales).associateBy { it.term }
+            val onSale = Sales.lines(r, st.servings, sales, r.id in st.doubled).associateBy { it.term }
             // Shared with an earlier meal this week (or left over from one): already paid for.
             val shares = if (r.id in st.week) weekShares(st) else emptyMap()
             val leftover = if (r.id !in st.week) weekLeftovers(st).map { it.term }.toSet() else emptySet()

@@ -89,7 +89,7 @@ private var leftMemo: Pair<List<Any?>, List<Leftover>>? = null
 
 /** What one planned meal (with its side) needs, by shopping term. */
 fun MealsViewModel.mealItems(st: UserState, id: Int): Map<String, List<ShopItem>> =
-    Logic.shopList(listOf(id), st.sides.filterKeys { it == id }, recipes(st), sideMap, st.servings, st.sideSize)
+    Logic.shopList(listOf(id), st.sides.filterKeys { it == id }, recipes(st), sideMap, st.servings, st.sideSize, st.doubled)
         .filter { it.aisle != EXTRAS && !it.key.startsWith("side:") }
         .groupBy { Logic.searchTerm(it.name) }
 
@@ -98,7 +98,7 @@ fun MealsViewModel.mealItems(st: UserState, id: Int): Map<String, List<ShopItem>
  * Not shared: what your Kitchen already has enough of (jarred garlic), and whole pieces bought one at a time.
  */
 fun MealsViewModel.weekShares(st: UserState): Map<String, Share> {
-    val key = listOf(st.week, st.days, st.dessertDays, st.sides, st.servings, st.custom, st.usedAll, products.value.size, st.packWeights, st.pantry, st.haveTerms, st.pantryBuy, st.freezer, st.weekStart)
+    val key = listOf(st.week, st.days, st.dessertDays, st.sides, st.servings, st.custom, st.usedAll, products.value.size, st.packWeights, st.pantry, st.haveTerms, st.pantryBuy, st.freezer, st.weekStart, st.doubled)
     shareMemo?.let { (k, v) -> if (k == key) return v }
     val plan = Logic.dayPlan(st)
     val order = st.week.sortedBy { plan.dayOf(it)?.let { d -> Logic.dayRank(d, st.weekStart) } ?: 99 }
@@ -128,7 +128,7 @@ fun MealsViewModel.weekShares(st: UserState): Map<String, Share> {
 
 /** Fresh things you'll have extra of after this week's meals (a bag, can or tub only partly used). */
 fun MealsViewModel.weekLeftovers(st: UserState): List<Leftover> {
-    val key = listOf(st.week, st.sides, st.servings, st.custom, st.haveTerms, st.pantry, products.value.size)
+    val key = listOf(st.week, st.sides, st.servings, st.custom, st.haveTerms, st.pantry, products.value.size, st.doubled)
     leftMemo?.let { (k, v) -> if (k == key) return v }
     val out = shopGroups(st).filter { g ->
         g.aisle != EXTRAS && !Packs.weighed(g.term) && !isHave(st, g) && !Shares.isStaple(g.term) && Shares.isPerishable(g)

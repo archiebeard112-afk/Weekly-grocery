@@ -47,8 +47,9 @@ object Sales {
             (i.unit == "lb" && i.qty >= 1.0) ||
             (i.unit == "oz" && i.qty >= 16.0)
 
-    private fun mainItems(r: Recipe, serv: Int): List<ShopItem> =
-        Logic.shopList(listOf(r.id), emptyMap(), mapOf(r.id to r), emptyMap(), serv).filter { isMain(it) }
+    private fun mainItems(r: Recipe, serv: Int, double: Boolean = false): List<ShopItem> =
+        Logic.shopList(listOf(r.id), emptyMap(), mapOf(r.id to r), emptyMap(), serv, doubled = if (double) setOf(r.id) else emptySet())
+            .filter { isMain(it) }
 
     /** Store search terms for a recipe's costly ingredients. */
     fun terms(r: Recipe, serv: Int): List<String> =
@@ -61,8 +62,8 @@ object Sales {
     data class Line(val term: String, val sale: SaleItem, val packages: Int, val savings: Double)
 
     /** What's on sale in this recipe and how much it saves for the amount needed. */
-    fun lines(r: Recipe, serv: Int, cache: SalesCache): List<Line> =
-        mainItems(r, serv).groupBy { Logic.searchTerm(it.name) }.mapNotNull { (term, group) ->
+    fun lines(r: Recipe, serv: Int, cache: SalesCache, double: Boolean = false): List<Line> =
+        mainItems(r, serv, double).groupBy { Logic.searchTerm(it.name) }.mapNotNull { (term, group) ->
             val need = Logic.needOf(group)
             cache.options[term].orEmpty()
                 .mapNotNull { s -> fit(need, s) }

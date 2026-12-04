@@ -697,6 +697,7 @@ private fun RecipeDetails(
     r: Recipe, serv: Int, side: Side?, ctl: TimerCtl? = null,
     cost: MealsViewModel.MealCost? = null, budgetMax: Double = 0.0,
     sideSize: Int = Logic.SIDE_NORMAL, onSideSize: ((Int) -> Unit)? = null,
+    double: Boolean = false,
     expired: Map<String, String> = emptyMap(),
     shared: List<Pair<String, String>> = emptyList(),
     leftNotes: Map<String, String> = emptyMap(),
@@ -767,11 +768,11 @@ private fun RecipeDetails(
             }
         }
     }
-    val mainServ = Logic.servFor(r, serv)
+    val mainServ = Logic.servFor(r, serv, double)
     // Ingredients sit in a dark card, prices lined up on the right.
     val card = Modifier.fillMaxWidth().clip(Radius.Card).background(MaterialTheme.colorScheme.surfaceContainer)
         .padding(horizontal = 14.dp, vertical = 6.dp)
-    Heading("Ingredients · for $mainServ")
+    Heading("Ingredients · for $mainServ" + if (double) " (double)" else "")
     Column(card) { r.ingredients.forEach { line(it, mainServ, r.base) } }
     if (side != null && side.ingredients.isNotEmpty()) {
         Heading("Side · ${plainLabel(side.label)}" + if (sideSize != Logic.SIDE_NORMAL) " · for ${sideServesText(serv, sideSize)}" else "")
@@ -1519,6 +1520,7 @@ private fun WeekControls(vm: MealsViewModel, st: UserState, r: Recipe, side: Sid
     if (Logic.isDessert(r)) {
         Heading(if (day != null) "Dessert on ${Logic.DAY_LONG[day]}" else "Dessert this week")
         OutlinedButton(onClick = { vm.dessertPicker.value = r.id }) { Text("Change day") }
+        MakeChoice(r.id in st.doubled, { vm.setDouble(r.id, it) }, Modifier.padding(top = 8.dp))
         return
     }
     Heading(if (day != null) "Planned for ${Logic.DAY_LONG[day]}" else "In your week (extra meal)")
@@ -1527,6 +1529,7 @@ private fun WeekControls(vm: MealsViewModel, st: UserState, r: Recipe, side: Sid
         // Opens the full Pick a side window: search, Recommended, More sides, online and store sides.
         OutlinedButton(onClick = { vm.changeSide(r.id) }) { Text(side?.label ?: "None") }
     }
+    MakeChoice(r.id in st.doubled, { vm.setDouble(r.id, it) }, Modifier.padding(top = 8.dp))
 }
 
 /** One recipe on its own page: buttons at the top, then ingredients and steps. */
@@ -1560,7 +1563,7 @@ private fun RecipeScreen(
                 actions = {
                     val ctx = LocalContext.current
                     IconButton(onClick = { editing = true }) { Icon(Icons.Filled.Edit, "Edit recipe") }
-                    IconButton(onClick = { shareRecipe(ctx, r, st.servings, if (inWeek) side else null, st.sideSize[id]) }) {
+                    IconButton(onClick = { shareRecipe(ctx, r, st.servings, if (inWeek) side else null, st.sideSize[id], inWeek && id in st.doubled) }) {
                         Icon(Icons.Filled.Share, "Share recipe")
                     }
                     FavButton(r, st, toggleFav)
@@ -1667,6 +1670,7 @@ private fun RecipeScreen(
             RecipeDetails(
                 r, st.servings, if (inWeek) side else null, cost = vm.mealCost(st, r), budgetMax = st.budgetMax, expired = vm.expiredTerms(st),
                 sideSize = st.sideSize[id] ?: Logic.SIDE_NORMAL,
+                double = inWeek && id in st.doubled,
                 onSideSize = if (inWeek && side != null && !isStoreSide(side)) ({ size: Int -> vm.setSideSize(id, size) }) else null,
                 leftNotes = left.associate { l ->
                     l.term to (if (l.usesUp) "left over from " else "rest goes to ") + Shares.mealLabel(st, l.other, all[l.other]?.name ?: "")
@@ -1729,17 +1733,18 @@ private fun MachineCard(settings: List<String>) {
 }
 
 /** The recipe as plain text (amounts for your Cooking for number), for texting or email. No prices or Kitchen info. */
-fun recipeShareText(r: Recipe, serv: Int, side: Side?, sideSize: Int? = null): String = buildString {
+fun recipeShareText(r: Recipe, serv: Int, side: Side?, sideSize: Int? = null, double: Boolean = false): String = buildString {
+    val mainServ = Logic.servFor(r, serv, double)
     appendLine("${r.emoji} ${r.name}")
     val info = listOfNotNull(
-        "Serves ${Logic.servFor(r, serv)}",
+        "Serves $mainServ",
         Logic.fmtShort(Logic.cookMinutes(r)),
         Nutrition.perServing(r)?.let { "%,d cal".format(it) },
     )
     appendLine(info.joinToString(" · "))
     appendLine()
     appendLine("Ingredients")
-    r.ingredients.forEach { appendLine("• " + Logic.ingText(it, Logic.servFor(r, serv), r.base)) }
+    r.ingredients.forEach { appendLine("• " + Logic.ingText(it, mainServ, r.base)) }
     if (side != null && side.ingredients.isNotEmpty()) {
         appendLine()
         appendLine("Side: ${side.label}")
@@ -1758,11 +1763,11 @@ fun recipeShareText(r: Recipe, serv: Int, side: Side?, sideSize: Int? = null): S
 }
 
 /** Opens the phone's share menu (texts, email, notes…) with the recipe as text. */
-fun shareRecipe(ctx: android.content.Context, r: Recipe, serv: Int, side: Side?, sideSize: Int? = null) {
+fun shareRecipe(ctx: android.content.Context, r: Recipe, serv: Int, side: Side?, sideSize: Int? = null, double: Boolean = false) {
     val send = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
         type = "text/plain"
         putExtra(android.content.Intent.EXTRA_SUBJECT, r.name)
-        putExtra(android.content.Intent.EXTRA_TEXT, recipeShareText(r, serv, side, sideSize))
+        putExtra(android.content.Intent.EXTRA_TEXT, recipeShareText(r, serv, side, sideSize, double))
     }
     runCatching { ctx.startActivity(android.content.Intent.createChooser(send, "Share ${r.name}")) }
 }
