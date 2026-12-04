@@ -27,7 +27,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 
 /** "3 lb" or "4 pieces": how much of a freezer item there is. */
-internal fun freezerAmount(f: FreezerItem): String =
+internal fun thawAmount(f: FreezerItem): String =
     if (f.byCount) "${f.count} ${if (f.count == 1) "piece" else "pieces"}" else Logic.fmt(f.lb) + " lb"
 
 @Composable
@@ -91,7 +91,7 @@ internal fun QuickAddDialog(
                             frozen = if (on) null else f.id
                             if (!on && name.isBlank()) name = "${f.name} from the freezer"
                         },
-                        label = { Text("${f.name} · ${freezerAmount(f)}") },
+                        label = { Text("${f.name} · ${thawAmount(f)}") },
                     )
                 }
             }
@@ -142,7 +142,7 @@ internal fun QuickMealDialog(vm: MealsViewModel, st: UserState, q: Recipe, onDis
         if (linked != null) {
             Row(Modifier.fillMaxWidth().padding(top = Space.S), verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    "❄ Uses ${linked.name.lowercase()}, ${freezerAmount(linked)}, from your freezer. Thaw reminder is on.",
+                    "❄ Uses ${linked.name.lowercase()}, ${thawAmount(linked)}, from your freezer. Thaw reminder is on.",
                     style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f),
                 )
                 TextButton(onClick = { vm.linkQuickFreezer(id, null) }) { Text("Unlink") }
@@ -153,7 +153,7 @@ internal fun QuickMealDialog(vm: MealsViewModel, st: UserState, q: Recipe, onDis
                 QuickLabel("From the freezer? Tap to link it")
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.S)) {
                     freezer.forEach { f ->
-                        FilterChip(selected = false, onClick = { vm.linkQuickFreezer(id, f.id) }, label = { Text("${f.name} · ${freezerAmount(f)}") })
+                        FilterChip(selected = false, onClick = { vm.linkQuickFreezer(id, f.id) }, label = { Text("${f.name} · ${thawAmount(f)}") })
                     }
                 }
             }

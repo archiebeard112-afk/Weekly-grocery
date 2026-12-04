@@ -1253,7 +1253,7 @@ class MealsViewModel(app: Application) : AndroidViewModel(app) {
             val r = all[id] ?: continue
             val thaw = mutableListOf<ThawItem>()
             // A quick meal linked to the freezer ("Ribs from the freezer") thaws all of that item.
-            linked[id]?.let { f -> thaw += ThawItem(f.name, freezerAmount(f), r.name) }
+            linked[id]?.let { f -> thaw += ThawItem(f.name, thawAmount(f), r.name) }
             val items = Logic.shopList(listOf(id), st.sides.filterKeys { it == id }, all, sideMap, st.servings, st.sideSize)
             items.groupBy { Logic.searchTerm(it.name) }.forEach { (term, list) ->
                 val have = left[term] ?: 0.0
