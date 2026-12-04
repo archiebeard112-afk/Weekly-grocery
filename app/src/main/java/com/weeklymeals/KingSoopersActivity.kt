@@ -197,6 +197,15 @@ class KingSoopersActivity : ComponentActivity() {
             // Look like ordinary Chrome on this phone: their sign-in turns away browsers marked as an in-app WebView.
             userAgentString = KingSoopers.chromeUserAgent(userAgentString)
         }
+        // Don't tell King Soopers' servers this is an app (the X-Requested-With header): some payment and
+        // bot checks refuse requests that carry it.
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.REQUESTED_WITH_HEADER_ALLOW_LIST)) {
+            WebSettingsCompat.setRequestedWithHeaderOriginAllowList(w.settings, emptySet())
+        }
+        // Note every failed background request (in every frame, including payment frames) for the details report.
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+            androidx.webkit.WebViewCompat.addDocumentStartJavaScript(w, KingSoopersStyle.NET_LOG, setOf("*"))
+        }
         w.addJavascriptInterface(object {
             @android.webkit.JavascriptInterface
             fun signedOut(yes: Boolean) { runOnUiThread { signedOut.value = yes } }
@@ -211,7 +220,8 @@ class KingSoopersActivity : ComponentActivity() {
             override fun onProgressChanged(view: WebView, newProgress: Int) = onProgress(newProgress)
 
             override fun onConsoleMessage(m: android.webkit.ConsoleMessage): Boolean {
-                note(consoleLog, "${m.messageLevel()} ${KingSoopers.shortUrl(m.sourceId())}:${m.lineNumber()} ${m.message().take(240)}")
+                if (m.message().startsWith("[net]")) note(loadErrors, m.message().take(300))
+                else note(consoleLog, "${m.messageLevel()} ${KingSoopers.shortUrl(m.sourceId())}:${m.lineNumber()} ${m.message().take(240)}")
                 return true
             }
         }
@@ -754,6 +764,35 @@ object KingSoopersStyle {
         })();
     """.trimIndent()
 
+    /** Logs failed fetch / XHR calls to the console as "[net] status url body" (digits masked, short). */
+    val NET_LOG = """
+        (function () {
+          if (window.__thymeNet) return; window.__thymeNet = 1;
+          function mask(t) { return String(t || '').replace(/\d{5,}/g, '#').replace(/\s+/g, ' ').slice(0, 200); }
+          function short(u) { try { var x = new URL(u, location.href); return x.host + x.pathname.slice(0, 80); } catch (e) { return String(u).slice(0, 80); } }
+          var of = window.fetch;
+          if (of) window.fetch = function (i, o) {
+            var u = typeof i === 'string' ? i : (i && i.url) || '';
+            return of.apply(this, arguments).then(function (r) {
+              if (!r.ok) { try { r.clone().text().then(function (t) { console.warn('[net] ' + r.status + ' ' + short(u) + ' ' + mask(t)); }); } catch (e) {} }
+              return r;
+            }, function (e) { console.warn('[net] failed ' + short(u) + ' ' + mask(e && e.message)); throw e; });
+          };
+          var oo = XMLHttpRequest.prototype.open, os = XMLHttpRequest.prototype.send;
+          XMLHttpRequest.prototype.open = function (m, u) { this.__thymeU = u; return oo.apply(this, arguments); };
+          XMLHttpRequest.prototype.send = function () {
+            var x = this;
+            x.addEventListener('loadend', function () {
+              if (x.status >= 400 || x.status === 0) {
+                var body = ''; try { body = x.responseType === '' || x.responseType === 'text' ? x.responseText : ''; } catch (e) {}
+                console.warn('[net] ' + x.status + ' ' + short(x.__thymeU) + ' ' + mask(body));
+              }
+            });
+            return os.apply(this, arguments);
+          };
+        })();
+    """.trimIndent()
+
     /** Takes our tidy-up off the page: stops it re-running and shows everything it hid. */
     val UNDO = """
         (function () {
@@ -773,7 +812,11 @@ object KingSoopersStyle {
           for (var i = 0; i < inputs.length && i < 8; i++) types.push(inputs[i].type + (inputs[i].offsetHeight ? '' : '(hidden)'));
           var frames = document.querySelectorAll('iframe');
           var fh = [];
-          for (var j = 0; j < frames.length && j < 6; j++) { try { fh.push(new URL(frames[j].src).host); } catch (e) { fh.push('?'); } }
+          for (var j = 0; j < frames.length && j < 8; j++) {
+            var fr = frames[j].getBoundingClientRect();
+            var hostp = '?'; try { var fu = new URL(frames[j].src); hostp = fu.host + fu.pathname.slice(0, 40); } catch (e) {}
+            fh.push(hostp + ' ' + Math.round(fr.width) + 'x' + Math.round(fr.height));
+          }
           return 'ready=' + document.readyState + ' elements=' + document.getElementsByTagName('*').length +
             ' textChars=' + (b ? b.innerText.length : 0) + ' inputs=[' + types.join(',') + ']' +
             ' iframes=[' + fh.join(',') + '] scripts=' + document.scripts.length +
