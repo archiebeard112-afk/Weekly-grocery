@@ -179,11 +179,16 @@ private fun DessertLine(r: Recipe, onClick: () -> Unit, onRemove: () -> Unit) {
 
 /** Tonight's dinner, big at the top of the Week page, with Start cooking right on it. */
 @Composable
-private fun TonightCard(r: Recipe, day: Int, meta: String, onOpen: () -> Unit, onCook: () -> Unit) {
+private fun TonightCard(
+    r: Recipe, day: Int, meta: String, onOpen: () -> Unit, onCook: () -> Unit,
+    /** The button's words; null hides it (a quick meal with no side has nothing to cook). */
+    cookLabel: String? = "Start cooking",
+) {
+    val quick = Logic.isQuick(r)
     Box(
-        Modifier.fillMaxWidth().clip(Radius.Hero).background(Look.color(r.id)).clickable(onClick = onOpen),
+        Modifier.fillMaxWidth().clip(Radius.Hero).background(if (quick) Look.Muted else Look.color(r.id)).clickable(onClick = onOpen),
     ) {
-        ColorBlob(r.id, 140.dp, 36.dp, (-36).dp, Modifier.align(Alignment.TopEnd))
+        if (!quick) ColorBlob(r.id, 140.dp, 36.dp, (-36).dp, Modifier.align(Alignment.TopEnd))
         OnColor {
             Column(Modifier.padding(horizontal = 18.dp, vertical = 12.dp)) {
                 Text(
@@ -199,7 +204,7 @@ private fun TonightCard(r: Recipe, day: Int, meta: String, onOpen: () -> Unit, o
                         meta, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium,
                         maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(end = 8.dp),
                     )
-                    Button(
+                    if (cookLabel != null) Button(
                         onClick = onCook,
                         colors = ButtonDefaults.buttonColors(containerColor = Look.Ink, contentColor = Look.Paper),
                         contentPadding = PaddingValues(start = 14.dp, end = 18.dp),
@@ -207,7 +212,7 @@ private fun TonightCard(r: Recipe, day: Int, meta: String, onOpen: () -> Unit, o
                     ) {
                         Icon(Icons.Filled.PlayArrow, null, Modifier.size(20.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("Start cooking", fontWeight = FontWeight.Bold)
+                        Text(cookLabel, fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -244,6 +249,9 @@ fun WeekScreen(
         return t
     }
     var openMeal by remember { mutableStateOf<StoreMeal?>(null) }
+    // "Add a meal" for an empty day (type one in, or browse), and a typed-in meal you tapped.
+    var addDay by remember { mutableStateOf<Int?>(null) }
+    var openQuick by remember { mutableStateOf<Int?>(null) }
     var dragId by remember { mutableStateOf<Int?>(null) }
     var dragFrom by remember { mutableIntStateOf(0) }
     var dragY by remember { mutableFloatStateOf(0f) }
@@ -291,7 +299,19 @@ fun WeekScreen(
         val range = mon.format(first) + "–" + (if (last.month == first.month) last.dayOfMonth.toString() else mon.format(last))
         PageHeader("This week", range)
 
-        if (tonightR != null) {
+        if (tonightR != null && Logic.isQuick(tonightR)) {
+            // Typed in, no recipe: the only thing to cook is the side.
+            val side = st.sides[tonightR.id]?.let { vm.sideMap[it] }
+            val cookable = side != null && side.steps.isNotEmpty()
+            val meta = listOfNotNull(
+                if (tonightR.id in st.quickFreezer) "From the freezer" else null,
+                side?.label?.let(::plainLabel) ?: "No side",
+            ).joinToString(" · ")
+            TonightCard(
+                tonightR, today, meta, onOpen = { openQuick = tonightR.id },
+                onCook = { onCook(tonightR.id) }, cookLabel = if (cookable) "Cook the side" else null,
+            )
+        } else if (tonightR != null) {
             val side = st.sides[tonightR.id]?.let { vm.sideMap[it] }
             val meta = listOfNotNull(
                 Logic.fmtShort(Logic.cookMinutes(tonightR)),
@@ -299,7 +319,7 @@ fun WeekScreen(
             ).joinToString(" · ")
             TonightCard(tonightR, today, meta, onOpen = { onOpen(tonightR.id) }, onCook = { onCook(tonightR.id) })
         } else {
-            NothingTonight(today, onBrowse)
+            NothingTonight(today) { addDay = today }
         }
 
         // Meals planned, what the week costs, and leftovers.
@@ -379,9 +399,9 @@ fun WeekScreen(
                             dragY += amount.y
                         }
                     }
-                    .clickable { onOpen(id) }
+                    .clickable { if (Logic.isQuick(r)) openQuick = id else onOpen(id) }
             } else {
-                rowMod = rowMod.clickable { onBrowse() }
+                rowMod = rowMod.clickable { if (index < 7) addDay = dayAt[index] else onBrowse() }
             }
             // Store-bought meals on this day (frozen pizza): the row grows by a line for each.
             val meals = if (index < 7) st.storeMeals.filter { it.day == dayAt[index] } else emptyList()
@@ -394,6 +414,7 @@ fun WeekScreen(
             ) {
                 // The day in a round dot: the meal's color, an outline when empty; today's has a lime ring.
                 val dot = when {
+                    r != null && Logic.isQuick(r) -> Look.Muted
                     r != null -> Look.color(r.id)
                     meals.isNotEmpty() -> STORE_PURPLE
                     else -> androidx.compose.ui.graphics.Color.Transparent
@@ -435,13 +456,14 @@ fun WeekScreen(
                                     maxLines = 1, overflow = TextOverflow.Ellipsis,
                                 )
                                 val side = st.sides[r.id]?.let { vm.sideMap[it] }
+                                val sideText = side?.label?.let(::plainLabel)?.plus(
+                                    when (st.sideSize[r.id]) { Logic.SIDE_HALF -> " (half)"; Logic.SIDE_DOUBLE -> " (double)"; else -> "" },
+                                )
                                 Text(
-                                    listOfNotNull(
-                                        side?.label?.let(::plainLabel)?.plus(
-                                            when (st.sideSize[r.id]) { Logic.SIDE_HALF -> " (half)"; Logic.SIDE_DOUBLE -> " (double)"; else -> "" },
-                                        ),
-                                        Logic.fmtShort(Logic.cookMinutes(r)),
-                                    ).joinToString(" · "),
+                                    if (Logic.isQuick(r)) {
+                                        // Typed in: just the side, with a snowflake when it's from the freezer.
+                                        (if (r.id in st.quickFreezer) "❄ " else "") + (sideText ?: "No recipe")
+                                    } else listOfNotNull(sideText, Logic.fmtShort(Logic.cookMinutes(r))).joinToString(" · "),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -502,6 +524,20 @@ fun WeekScreen(
             if (detail.isNotBlank()) Text(detail)
             DialogNote("From King Soopers. Nothing to cook: it's on your Shop list.")
         }
+    }
+
+    addDay?.let { d ->
+        QuickAddDialog(
+            vm, st, d, onDismiss = { addDay = null },
+            onBrowse = { addDay = null; onBrowse() },
+            onStore = { addDay = null; onAddStore() },
+        )
+    }
+
+    openQuick?.let { id ->
+        val q = st.quick.firstOrNull { it.id == id }
+        if (q == null || id !in st.week) openQuick = null
+        else QuickMealDialog(vm, st, q) { openQuick = null }
     }
 
     if (confirmFinish) {

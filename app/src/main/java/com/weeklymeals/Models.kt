@@ -160,6 +160,14 @@ data class UserState(
     val receipt: ShopReceipt? = null,
     /** "Shop for more items": the Shop list is open again (only items not on the receipt) to add to it. */
     val shopMore: Boolean = false,
+    /** Meals typed onto a day without a recipe ("Ribs from the freezer"): no ingredients or steps, tag "quick", ids below 0. Cleared on Finish week. */
+    val quick: List<Recipe> = emptyList(),
+    /** How many quick meals have ever been made, so each gets a new id (-1, -2, ...). */
+    val quickSeq: Int = 0,
+    /** Quick meals that use something from the freezer: meal id -> FreezerItem id (thaw reminder, taken out on Finish week). */
+    val quickFreezer: Map<Int, String> = emptyMap(),
+    /** Names of the last quick meals you typed, offered again as chips. */
+    val recentQuick: List<String> = emptyList(),
     /** The last 10 store meals you added, offered again in Browse → King Soopers. */
     val recentStoreMeals: List<StoreMeal> = emptyList(),
     /** Where the Browse search looks: "app", "web" (online recipes) or "store" (King Soopers). */
@@ -251,6 +259,8 @@ data class PastWeek(
     val storeMeals: List<String> = emptyList(),
     /** Desserts that week: recipe id -> day. */
     val desserts: Map<Int, Int> = emptyMap(),
+    /** Meals typed in without a recipe, like "Wed · Ribs from the freezer + Coleslaw". */
+    val quickMeals: List<String> = emptyList(),
 )
 
 /**
