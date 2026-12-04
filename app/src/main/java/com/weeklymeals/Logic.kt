@@ -37,6 +37,9 @@ object Logic {
     /** Built-in meatless meals taken out of Browse (Nov 2026). Kept in the file so past weeks and favorites still open. */
     fun isRetired(r: Recipe): Boolean = "retired" in r.tags
 
+    /** A meal typed onto a day without a recipe (see UserState.quick). Never shown in Browse or Favorites. */
+    fun isQuick(r: Recipe): Boolean = "quick" in r.tags
+
     /** Servings to show a recipe at: ones you added and desserts (a loaf, a pan of bars) keep their own servings, the rest follow Cooking for. */
     fun servFor(r: Recipe, serv: Int): Int = if (r.imported || isDessert(r)) r.base else serv
 

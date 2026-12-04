@@ -166,10 +166,25 @@ class MealsViewModel(app: Application) : AndroidViewModel(app) {
     /** Recommended sides for a recipe: its usual sides, then ones you've used with it. */
     fun sideOptions(st: UserState, r: Recipe): List<Side> {
         val all = sideMap
+        if (Logic.isQuick(r)) return usualSides(st).let { keys ->
+            (keys + st.storeSides[r.id].orEmpty().map { storeSideKey(it.upc) }).distinct()
+                .filter { it !in st.hiddenSides }.mapNotNull { all[it] }
+        }
         val keys = r.sides + st.recipeSides[r.id].orEmpty() +
             st.storeSides[r.id].orEmpty().map { storeSideKey(it.upc) }
         val skip = st.hiddenSides + st.notForDish[r.id].orEmpty()
         return keys.distinct().filter { it !in skip }.mapNotNull { all[it] }
+    }
+
+    /**
+     * The sides you use most (past weeks and this one), for a meal typed in without a recipe.
+     * Before there's any history, your favorite sides.
+     */
+    fun usualSides(st: UserState): List<String> {
+        val counts = (st.history.flatMap { it.sides.values } + st.sides.values)
+            .filterNot { it.startsWith("buy:") }.groupingBy { it }.eachCount()
+        val top = counts.entries.sortedByDescending { it.value }.map { it.key }.filter { it in sideMap }.take(6)
+        return top.ifEmpty { favoriteSides(st).map { it.key }.take(6) }
     }
 
     /** Every side you can cook (built-in and online ones you've added), A to Z. */
@@ -190,7 +205,7 @@ class MealsViewModel(app: Application) : AndroidViewModel(app) {
         val r = recipes(s0)[id]
         val s1 = if (key != null && key in s0.notForDish[id].orEmpty())
             s0.copy(notForDish = s0.notForDish + (id to (s0.notForDish[id].orEmpty() - key))) else s0
-        val s = if (key != null && r != null && key !in r.sides && !key.startsWith("buy:")) {
+        val s = if (key != null && r != null && !Logic.isQuick(r) && key !in r.sides && !key.startsWith("buy:")) {
             val list = (s1.recipeSides[id].orEmpty() - key + key).takeLast(6)
             s1.copy(recipeSides = s1.recipeSides + (id to list))
         } else s1
@@ -450,16 +465,17 @@ class MealsViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    private var recipeMemo: Triple<List<Recipe>, Set<String>, Map<Int, Recipe>>? = null
+    private var recipeMemo: Triple<Pair<List<Recipe>, List<Recipe>>, Set<String>, Map<Int, Recipe>>? = null
 
     /**
      * All recipes (built-in and yours). Cuts you cook whole become "1 per person" so every
      * screen, the shopping list and cooking show e.g. "2 chicken breasts" when cooking for 2.
      */
     fun recipes(st: UserState = state.value): Map<Int, Recipe> {
-        recipeMemo?.let { (c, w, m) -> if (c === st.custom && w == st.wholeCuts) return m }
-        val m = (bundle.recipes + st.custom).map { juiceOnly(wholeCuts(it, st.wholeCuts)) }.associateBy { it.id }
-        recipeMemo = Triple(st.custom, st.wholeCuts, m)
+        recipeMemo?.let { (c, w, m) -> if (c.first === st.custom && c.second === st.quick && w == st.wholeCuts) return m }
+        val m = (bundle.recipes + st.custom).map { juiceOnly(wholeCuts(it, st.wholeCuts)) }.associateBy { it.id } +
+            st.quick.associateBy { it.id }
+        recipeMemo = Triple(st.custom to st.quick, st.wholeCuts, m)
         return m
     }
 
@@ -553,7 +569,7 @@ class MealsViewModel(app: Application) : AndroidViewModel(app) {
         val st = state.value
         val cache = salesCache(st)
         if (saleOnly.value) {
-            val pool = recipes(st).values.filter { !Logic.isDessert(it) && !Logic.isRetired(it) && it.id !in st.removed && st.ratings[it.id] != -1 && Sales.savings(it, st.servings, cache) >= st.saleMin }.map { it.id }
+            val pool = recipes(st).values.filter { !Logic.isDessert(it) && !Logic.isRetired(it) && !Logic.isQuick(it) && it.id !in st.removed && st.ratings[it.id] != -1 && Sales.savings(it, st.servings, cache) >= st.saleMin }.map { it.id }
             if (pool.isEmpty()) message.value = "No meals save ${Sales.money(st.saleMin)} or more at your store today"
             return pool.shuffled().take(10)
         }
@@ -562,7 +578,7 @@ class MealsViewModel(app: Application) : AndroidViewModel(app) {
         val lastShown = browseSets.lastOrNull().orEmpty().toSet()
         // 👎 meals never come up as ideas (you can still search for them).
         val all = bundle.recipes.filter {
-            !it.imported && !Logic.isDessert(it) && !Logic.isRetired(it) && it.id !in st.removed && st.ratings[it.id] != -1
+            !it.imported && !Logic.isDessert(it) && !Logic.isRetired(it) && !Logic.isQuick(it) && it.id !in st.removed && st.ratings[it.id] != -1
         }
         var eligible = all.filter { it.id !in st.week && it.id !in recent }
         if (eligible.size < 10) eligible = all.filter { it.id !in st.week }
@@ -942,6 +958,53 @@ class MealsViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    // ---- Quick meals: typed onto a day, no recipe ("Ribs from the freezer") -------
+
+    /**
+     * Puts a meal you typed on [day]. It has no ingredients, so it adds nothing to Shop; a side
+     * picked for it works like any meal's side. [freezerId] links a freezer item to thaw.
+     * Then opens "Pick a side".
+     */
+    fun addQuickMeal(day: Int, name: String, freezerId: String? = null) {
+        val n = name.trim()
+        if (n.isEmpty() || day !in 0..6) return
+        viewModelScope.launch {
+            var id = 0
+            store.update { s ->
+                id = -(s.quickSeq + 1)
+                val r = Recipe(id = id, name = n, emoji = "🍽️", base = s.servings, steps = emptyList(), ingredients = emptyList(), tags = listOf("quick"))
+                val plan = Logic.dayPlan(s).asMap().toMutableMap()
+                // Whatever was on that day moves to the next free day (or Extra meals).
+                plan.entries.firstOrNull { it.value == day }?.let { plan.remove(it.key) }
+                s.copy(
+                    quick = s.quick + r,
+                    quickSeq = s.quickSeq + 1,
+                    week = s.week + id,
+                    days = plan + (id to day),
+                    quickFreezer = if (freezerId != null) s.quickFreezer + (id to freezerId) else s.quickFreezer,
+                    recentQuick = (listOf(n) + s.recentQuick.filterNot { it.equals(n, ignoreCase = true) }).take(8),
+                )
+            }
+            justAdded.value = id
+            // Wait until the screen can see it, then ask for a side.
+            state.first { s -> s.quick.any { it.id == id } }
+            sidePicker.value = id
+        }
+    }
+
+    fun renameQuickMeal(id: Int, name: String) {
+        val n = name.trim()
+        if (n.isEmpty()) return
+        edit { s -> s.copy(quick = s.quick.map { if (it.id == id) it.copy(name = n) else it }) }
+    }
+
+    /** Links a freezer item to a quick meal (null unlinks it). */
+    fun linkQuickFreezer(id: Int, freezerId: String?) = edit { s ->
+        s.copy(quickFreezer = if (freezerId == null) s.quickFreezer - id else s.quickFreezer + (id to freezerId))
+    }
+
+    fun forgetRecentQuick(name: String) = edit { s -> s.copy(recentQuick = s.recentQuick - name) }
+
     fun removeStoreMeal(id: String) {
         val cur = state.value.storeMeals
         val gone = cur.firstOrNull { it.id == id } ?: return
@@ -978,7 +1041,11 @@ class MealsViewModel(app: Application) : AndroidViewModel(app) {
     fun changeSide(id: Int) { sidePicker.value = id }
 
     fun removeFromWeek(id: Int) = edit { s ->
-        s.copy(week = s.week - id, sides = s.sides - id, days = Logic.dayPlan(s).asMap() - id, dessertDays = s.dessertDays - id)
+        s.copy(
+            week = s.week - id, sides = s.sides - id, days = Logic.dayPlan(s).asMap() - id, dessertDays = s.dessertDays - id,
+            // A quick meal is only ever on the week, so it goes away for good.
+            quick = s.quick.filterNot { it.id == id }, quickFreezer = s.quickFreezer - id,
+        )
     }
 
     /** A message with an Undo button: the text, and what Undo does. */
@@ -991,6 +1058,8 @@ class MealsViewModel(app: Application) : AndroidViewModel(app) {
         val size = s0.sideSize[id]
         val day = Logic.dayPlan(s0).asMap()[id]
         val dessert = s0.dessertDays[id]
+        val quick = s0.quick.firstOrNull { it.id == id }
+        val frozen = s0.quickFreezer[id]
         removeFromWeek(id)
         undo.value = "Removed $name from your week" to {
             edit { s ->
@@ -999,6 +1068,8 @@ class MealsViewModel(app: Application) : AndroidViewModel(app) {
                     // Back on its day, unless something else took that day meanwhile.
                     val free = day != null && dessert == null && plan.values.none { it == day }
                     s.copy(
+                        quick = if (quick != null) s.quick + quick else s.quick,
+                        quickFreezer = if (frozen != null) s.quickFreezer + (id to frozen) else s.quickFreezer,
                         week = s.week + id,
                         sides = if (side != null) s.sides + (id to side) else s.sides,
                         sideSize = if (size != null) s.sideSize + (id to size) else s.sideSize,
@@ -1044,20 +1115,37 @@ class MealsViewModel(app: Application) : AndroidViewModel(app) {
     /** Saves this week to History, then clears it so you can plan the next one. */
     fun finishWeek() = edit { s00 ->
         val s0 = s00.copy(receipt = null, shopMore = false)
-        val s = if (s0.week.isEmpty()) s0 else s0.copy(pantry = binAfterWeek(s0, usedUp(s0)), freezer = freezerAfterWeek(s0))
+        // Freezer items a quick meal used ("Ribs from the freezer") come out of the freezer.
+        val thawed = s0.quickFreezer.filterKeys { it in s0.week }.values.toSet()
+        val s = if (s0.week.isEmpty()) s0 else s0.copy(
+            pantry = binAfterWeek(s0, usedUp(s0)), freezer = freezerAfterWeek(s0).filterNot { it.id in thawed },
+        )
+        val quickIds = s.quick.map { it.id }.toSet()
+        val sideNames = sideMap
         if (s.week.isEmpty() && s.snacks.isEmpty() && s.storeMeals.isEmpty()) s else s.copy(
             history = if (s.week.isEmpty() && s.storeMeals.isEmpty()) s.history else
                 listOf(
                     PastWeek(
                         System.currentTimeMillis(),
-                        Logic.dayPlan(s).let { p -> Logic.dayOrder(s.weekStart).mapNotNull { p.slots[it] } + p.extras },
-                        s.sides.filterKeys { it in s.week }, s.servings,
+                        Logic.dayPlan(s).let { p -> Logic.dayOrder(s.weekStart).mapNotNull { p.slots[it] } + p.extras }.filter { it !in quickIds },
+                        s.sides.filterKeys { it in s.week && it !in quickIds }, s.servings,
                         storeMeals = s.storeMeals.sortedBy { Logic.dayRank(it.day, s.weekStart) }.map { Logic.DAY_SHORT.getOrElse(it.day) { "" } + " · " + it.title },
                         desserts = s.dessertDays.filterKeys { it in s.week },
+                        quickMeals = Logic.dayPlan(s).let { p ->
+                            val dayOf = p.asMap()
+                            (Logic.dayOrder(s.weekStart).mapNotNull { p.slots[it] } + p.extras).mapNotNull { id ->
+                                val q = s.quick.firstOrNull { it.id == id } ?: return@mapNotNull null
+                                val side = s.sides[id]?.let { sideNames[it] }?.label?.let(::plainLabel)
+                                listOfNotNull(dayOf[id]?.let { Logic.DAY_SHORT.getOrElse(it) { "" } + " · " }).joinToString("") +
+                                    q.name + (side?.let { " + $it" } ?: "")
+                            }
+                        },
                     ),
                 ) +
                     s.history.take(99),
             storeMeals = emptyList(),
+            quick = emptyList(),
+            quickFreezer = emptyMap(),
             week = emptyList(),
             dessertDays = emptyMap(),
             usedAll = emptyMap(),
@@ -1157,11 +1245,16 @@ class MealsViewModel(app: Application) : AndroidViewModel(app) {
         val plan = Logic.dayPlan(st)
         val first = java.time.LocalDate.now().minusDays(((Logic.todayIndex() - st.weekStart + 7) % 7).toLong())
         val days = mutableListOf<ThawDay>()
-        if (left.isNotEmpty()) for (day in Logic.dayOrder(st.weekStart)) {
+        // Freezer items linked to a quick meal are saved for that meal, not used by recipes.
+        val linked = st.quickFreezer.filterKeys { it in st.week }.mapNotNull { (id, fid) -> st.freezer.firstOrNull { it.id == fid }?.let { id to it } }.toMap()
+        linked.values.forEach { f -> left[f.term] = ((left[f.term] ?: 0.0) - f.amount()).coerceAtLeast(0.0) }
+        if (st.freezer.isNotEmpty()) for (day in Logic.dayOrder(st.weekStart)) {
             val id = plan.slots[day] ?: continue
             val r = all[id] ?: continue
-            val items = Logic.shopList(listOf(id), st.sides.filterKeys { it == id }, all, sideMap, st.servings, st.sideSize)
             val thaw = mutableListOf<ThawItem>()
+            // A quick meal linked to the freezer ("Ribs from the freezer") thaws all of that item.
+            linked[id]?.let { f -> thaw += ThawItem(f.name, freezerAmount(f), r.name) }
+            val items = Logic.shopList(listOf(id), st.sides.filterKeys { it == id }, all, sideMap, st.servings, st.sideSize)
             items.groupBy { Logic.searchTerm(it.name) }.forEach { (term, list) ->
                 val have = left[term] ?: 0.0
                 if (have <= 1e-6 || !Packs.weighed(term)) return@forEach

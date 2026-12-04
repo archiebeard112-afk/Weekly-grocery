@@ -958,7 +958,7 @@ private fun BrowseScreen(
             // All matches, scrolling.
             val q = query.trim().lowercase()
             val matches = all.values.filter { r ->
-                r.id !in st.removed && !Logic.isDessert(r) && !Logic.isRetired(r) &&
+                r.id !in st.removed && !Logic.isDessert(r) && !Logic.isRetired(r) && !Logic.isQuick(r) &&
                 matchesFilters(r, q, filters, { vm.mealCalories(st, it) }, { vm.isBudget(st, it) }, { vm.usesLeftovers(st, it) }) && (!saleOnly || Sales.savings(r, st.servings, cache) >= st.saleMin)
             }.let { list ->
                 // Uses-leftovers filter: the meals that save you the most come first.
@@ -2114,7 +2114,7 @@ private fun HistoryScreen(vm: MealsViewModel, st: UserState, onBack: () -> Unit)
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text("Week of ${weekFmt(w.date)}", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                        Text("${w.recipes.size + w.storeMeals.size} meals", style = MaterialTheme.typography.bodySmall)
+                        Text("${w.recipes.size + w.storeMeals.size + w.quickMeals.size} meals", style = MaterialTheme.typography.bodySmall)
                         Icon(
                             if (expanded) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown,
                             if (expanded) "Close" else "Open",
@@ -2159,6 +2159,12 @@ private fun HistoryScreen(vm: MealsViewModel, st: UserState, onBack: () -> Unit)
                             Column(Modifier.heightIn(min = 44.dp).padding(horizontal = 6.dp, vertical = 4.dp), verticalArrangement = Arrangement.Center) {
                                 Text(it, style = MaterialTheme.typography.bodyLarge)
                                 Text("Store meal", style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
+                        w.quickMeals.forEach {
+                            Column(Modifier.heightIn(min = 44.dp).padding(horizontal = 6.dp, vertical = 4.dp), verticalArrangement = Arrangement.Center) {
+                                Text(it, style = MaterialTheme.typography.bodyLarge)
+                                Text("No recipe", style = MaterialTheme.typography.bodySmall)
                             }
                         }
                         w.desserts.entries.sortedBy { Logic.dayRank(it.value, st.weekStart) }.forEach { (id, day) ->
