@@ -81,6 +81,10 @@ object Logic {
     /** Shopping-list key of a recipe ingredient (its name and unit). */
     fun shopKey(i: Ingredient): String = fixUnit(i).let { "${it.name}|${it.u}".lowercase() }
 
+    /** One meal's amount for the shopping list: as the recipe page shows it for counted things, otherwise exact. */
+    private fun shopAmount(i: Ingredient, serv: Int, base: Int): Ingredient =
+        if (i.q > 0 && i.u in COUNT_UNITS) scale(i, serv, base) else exact(i, serv, base)
+
     /** An amount resized for [serv] servings without rounding (for adding up the shopping list). */
     fun exact(i: Ingredient, serv: Int, base: Int): Ingredient =
         if (serv == base || i.q <= 0 || base <= 0) i else i.copy(q = i.q * serv / base)
@@ -179,10 +183,11 @@ object Logic {
         for (id in week) {
             val r = recipes[id] ?: continue
             val sideIngredients = sides[id]?.let { sideMap[it] }?.ingredients ?: emptyList()
-            // Exact amounts here, rounded once when packages are worked out: two recipes with ¼ onion
-            // each need 1 onion, not 2 (the recipe page still shows friendly rounded amounts).
-            val all = r.ingredients.map { exact(fixUnit(it), servFor(r, serv, id in doubled), r.base) } +
-                sideIngredients.map { exact(fixUnit(it), sideServ(serv, sideSize[id]), SIDE_BASE) }
+            // Same amounts as the recipe page: whole pieces (½ pepper -> 1) are rounded up per meal,
+            // so two meals that each say "1 red bell pepper" buy 2 (Archie's choice, Dec 2026).
+            // Cups, pounds and the like stay exact and are rounded once when packages are worked out.
+            val all = r.ingredients.map { shopAmount(fixUnit(it), servFor(r, serv, id in doubled), r.base) } +
+                sideIngredients.map { shopAmount(fixUnit(it), sideServ(serv, sideSize[id]), SIDE_BASE) }
             for (i in all) {
                 val key = "${i.name}|${i.u}".lowercase() // same as [shopKey]
                 val cur = merged[key]
@@ -573,9 +578,10 @@ object Logic {
             need.lb > 0 && v != null && unit.startsWith("lb") -> need.lb / v
             // Whole produce against a package sized by weight (2 red bell peppers sold as "8 oz" each,
             // 4 onions in a 1 lb bag): weigh the pieces, or any number of them came out as 1 package.
-            // A package lighter than one piece is cut up (6 oz cubed squash): one per piece.
+            // A package that holds about one piece is that piece sold by weight (a hothouse pepper
+            // listed as "4 oz"), and one lighter than a piece is cut up (6 oz cubed squash): one per piece.
             need.count > 0 && pieces > 0 && packG != null && packG > 0 && !counted ->
-                if (packG >= pieceG * 0.75) pieces * pieceG / packG else pieces
+                if (packG >= pieceG * 1.5) pieces * pieceG / packG else pieces
             // Cans in the recipe, cans at the store: one for one (6 cans broth -> 6, not by weight).
             need.cans > 0 && packG != null && packG <= 850 -> need.cans
             // Volume or weight against the package size: 36 fl oz of broth in 12 oz cans -> 3.
