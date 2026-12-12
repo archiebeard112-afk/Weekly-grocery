@@ -407,7 +407,8 @@ fun ShopScreen(vm: MealsViewModel, st: UserState, listState: LazyListState, open
                     ShopRow(
                         vm, g, products[g.term], hasStore, pantryNote, vm.shopPack(st, g), freezerNote,
                         usePantry = if (status == MealsViewModel.PantryStatus.EXPIRED) ({ vm.setUseAnyway(g.term, true) }) else null,
-                        showHave = status == null,
+                        // Low in the pantry or fridge: you may still have enough, so it can be taken off too.
+                        showHave = status != MealsViewModel.PantryStatus.EXPIRED,
                         first = g == section.first(), last = g == section.last(),
                     )
                 }
