@@ -75,5 +75,7 @@ class ConversionsTest {
     // Two recipes with 1 red bell pepper each, sold by weight: 2 peppers, not 1.
     @Test fun countedPeppersSoldByWeight() = assertEquals(2, buy("8 oz", item(1.0, "", "Red bell pepper"), item(1.0, "", "Red bell pepper")))
     @Test fun onionsInAPoundBag() = assertEquals(2, buy("16 oz", item(4.0, "", "Onion")))
+    // Two half peppers (recipes halved) with a pepper listed by its own weight: 1, not 2.
+    @Test fun onePepperSoldByItsWeight() = assertEquals(1, buy("4 oz", item(0.5, "", "Red bell pepper"), item(0.5, "", "Red bell pepper")))
     @Test fun cutSquashOnePerPiece() = assertEquals(2, buy("6 oz", item(2.0, "", "Butternut squash")))
 }

@@ -573,9 +573,10 @@ object Logic {
             need.lb > 0 && v != null && unit.startsWith("lb") -> need.lb / v
             // Whole produce against a package sized by weight (2 red bell peppers sold as "8 oz" each,
             // 4 onions in a 1 lb bag): weigh the pieces, or any number of them came out as 1 package.
-            // A package lighter than one piece is cut up (6 oz cubed squash): one per piece.
+            // A package that holds about one piece is that piece sold by weight (a hothouse pepper
+            // listed as "4 oz"), and one lighter than a piece is cut up (6 oz cubed squash): one per piece.
             need.count > 0 && pieces > 0 && packG != null && packG > 0 && !counted ->
-                if (packG >= pieceG * 0.75) pieces * pieceG / packG else pieces
+                if (packG >= pieceG * 1.5) pieces * pieceG / packG else pieces
             // Cans in the recipe, cans at the store: one for one (6 cans broth -> 6, not by weight).
             need.cans > 0 && packG != null && packG <= 850 -> need.cans
             // Volume or weight against the package size: 36 fl oz of broth in 12 oz cans -> 3.
