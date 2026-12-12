@@ -21,13 +21,13 @@ class ConversionsTest {
     @Test fun mushroomsGoByWeight() = assertEquals(1, buy("8 oz", item(8.0, "oz", "Mushrooms")))
     @Test fun jalapenosStayCounted() = assertEquals(3, buy("1 each", item(3.0, "", "Jalapeño")))
 
-    // ---- Adding up first, rounding once -----------------------------------------
-    @Test fun twoQuarterOnionsAreOneOnion() {
+    // ---- Whole pieces as the recipe page shows them -------------------------------
+    @Test fun twoHalfOnionMealsBuyTwo() {
         val r1 = Recipe(1, "A", "", 4, emptyList(), listOf(Ingredient(0.5, "", "Onion")))
         val r2 = Recipe(2, "B", "", 4, emptyList(), listOf(Ingredient(0.5, "", "Onion")))
         val list = Logic.shopList(listOf(1, 2), emptyMap(), mapOf(1 to r1, 2 to r2), emptyMap(), 2)
-        assertEquals(0.5, list.single().qty, 1e-9)
-        assertEquals(1, buy("1 each", *list.toTypedArray()))
+        assertEquals(2.0, list.single().qty, 1e-9)
+        assertEquals(2, buy("1 each", *list.toTypedArray()))
     }
     @Test fun recipePageStillRounds() = assertEquals(1.0, Logic.scale(Ingredient(0.5, "", "Onion"), 2, 4).q, 1e-9)
 
@@ -75,7 +75,7 @@ class ConversionsTest {
     // Two recipes with 1 red bell pepper each, sold by weight: 2 peppers, not 1.
     @Test fun countedPeppersSoldByWeight() = assertEquals(2, buy("8 oz", item(1.0, "", "Red bell pepper"), item(1.0, "", "Red bell pepper")))
     @Test fun onionsInAPoundBag() = assertEquals(2, buy("16 oz", item(4.0, "", "Onion")))
-    // Two half peppers (recipes halved) with a pepper listed by its own weight: 1, not 2.
-    @Test fun onePepperSoldByItsWeight() = assertEquals(1, buy("4 oz", item(0.5, "", "Red bell pepper"), item(0.5, "", "Red bell pepper")))
+    // A pepper listed by about its own weight: one package per pepper.
+    @Test fun peppersSoldByTheirWeight() = assertEquals(2, buy("4 oz", item(1.0, "", "Red bell pepper"), item(1.0, "", "Red bell pepper")))
     @Test fun cutSquashOnePerPiece() = assertEquals(2, buy("6 oz", item(2.0, "", "Butternut squash")))
 }
