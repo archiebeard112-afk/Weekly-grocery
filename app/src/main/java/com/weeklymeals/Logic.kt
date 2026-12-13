@@ -141,16 +141,16 @@ object Logic {
 
     // ---- Store sections ------------------------------------------------------
 
-    private val seasonings = Regex("masala|lemon pepper|paprika|coriander|cumin|turmeric|cayenne|cinnamon|oregano|seasoning|powder|pepper flakes|black pepper|kosher salt|dried|ground ginger")
+    private val seasonings = Regex("bay lea|peppercorn|whole cloves|masala|lemon pepper|paprika|coriander|cumin|turmeric|cayenne|cinnamon|oregano|seasoning|powder|pepper flakes|black pepper|kosher salt|dried|ground ginger")
     private val frozen = Regex("frozen|egg rolls|hash browns|pie crust|edamame|ice cream|whipped topping")
     private val deli = Regex("\\bham\\b|kielbasa|pepperoni|deli |smoked sausage")
-    private val pantryFirst = Regex("broth|stock|soup|peanut butter|coconut|noodles|chips|breadcrumbs|panko|croutons|tuna|sun-dried|crushed|diced|pineapple|pickles|cornbread|sauce|dressing|pesto")
+    private val pantryFirst = Regex("gingersnap|broth|stock|soup|peanut butter|coconut|noodles|chips|breadcrumbs|panko|croutons|tuna|sun-dried|crushed|diced|pineapple|pickles|cornbread|sauce|dressing|pesto")
     private val produce = Regex("\\bkale\\b|eggplant|\\bpears?\\b|rosemary|fresh thyme|onion|garlic|bell pepper|jalape|chile|tomato|cucumber|lettuce|greens|spinach|broccoli|carrot|celery|potato|squash|zucchini|mushroom|avocado|lemon|lime|orange|apple|banana|berries|grapes|cilantro|basil|dill|parsley|ginger|asparagus|green beans|corn on the cob|cauliflower|bok choy|cabbage|coleslaw|sprouts|scallion|romaine|spring mix|salad mix|mesclun|arugula")
-    private val meat = Regex("chicken|beef|pork|sausage|chorizo|bacon|turkey|steak|salmon|shrimp|cod|fish|tenderloin")
+    private val meat = Regex("venison|chicken|beef|pork|sausage|chorizo|bacon|turkey|steak|salmon|shrimp|cod|fish|tenderloin")
     private val dairy = Regex("egg|milk|butter|cream|cheese|mozzarella|cheddar|parmesan|feta|goat|ricotta|yogurt|cotija|swiss")
     private val bakery = Regex("bread|baguette|buns|tortillas|pita|naan|rolls|flatbread|dough|wraps|hoagie")
 
-    private val baking = Regex("\\b(flour|sugar|cocoa|chocolate chips|vanilla|baking|yeast|sprinkles|marshmallows|graham|condensed milk|evaporated milk|corn syrup|molasses|pectin|pudding mix|wafers|pie filling)\\b")
+    private val baking = Regex("\\b(flour|sugar|cocoa|chocolate chips|vanilla|baking|shortening|yeast|sprinkles|marshmallows|graham|condensed milk|evaporated milk|corn syrup|molasses|pectin|pudding mix|wafers|pie filling)\\b")
 
     fun aisle(name: String): String {
         val n = name.lowercase()

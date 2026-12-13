@@ -93,7 +93,8 @@ object Prices {
         "flour" to P(3.49, 2268.0), "cornstarch" to P(2.49, 454.0), "baking powder" to P(2.99, 226.0), "peanut butter" to P(3.49, 454.0),
         "peanut" to P(3.99, 454.0), "cashew" to P(7.99, 454.0), "sesame seed" to P(3.99, 100.0), "sesame oil" to P(4.99, 236.0),
         "coconut oil" to P(6.99, 414.0), "vegetable oil" to P(4.99, 1420.0), "oil" to P(4.99, 1420.0),
-        "balsamic glaze" to P(5.99, 250.0), "balsamic" to P(3.99, 500.0), "vinegar" to P(3.49, 1890.0),
+        "balsamic glaze" to P(5.99, 250.0), "balsamic" to P(3.99, 500.0), "red wine vinegar" to P(2.99, 375.0), "vinegar" to P(3.49, 1890.0),
+        "shortening" to P(4.49, 454.0), "gingersnap" to P(4.29, 454.0),
         "marsala" to P(4.99, 473.0), "wine" to P(7.99, 750.0), "gravy mix" to P(1.29, 28.0), "soup mix" to P(1.99, 56.0),
         "taco seasoning" to P(1.00, 28.0), "seasoning" to P(1.49, 28.0),
         // Baking and desserts
