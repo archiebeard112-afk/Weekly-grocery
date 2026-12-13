@@ -111,6 +111,7 @@ object Nutrition {
         "peanut butter" to N(588.0, 258.0), "peanut" to N(567.0, 146.0), "cashew" to N(553.0, 137.0), "sesame seed" to N(573.0, 144.0),
         "sesame oil" to N(884.0, 218.0), "coconut oil" to N(884.0, 218.0), "vegetable oil" to N(884.0, 218.0), "oil" to N(884.0, 218.0),
         "balsamic glaze" to N(250.0, 300.0), "balsamic" to N(88.0, 255.0), "vinegar" to N(20.0, 240.0),
+        "shortening" to N(884.0, 205.0, pack = 454.0), "gingersnap" to N(416.0, 100.0, 7.0, 454.0),
         "marsala" to N(150.0, 235.0), "wine" to N(82.0, 235.0),
         "gravy mix" to N(350.0, 128.0, pack = 28.0), "soup mix" to N(300.0, 128.0, pack = 28.0),
         "seasoning" to N(300.0, 128.0, pack = 28.0),
