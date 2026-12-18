@@ -18,8 +18,7 @@ class PadThaiTest {
         val out = shown(1.0)
         out.forEach { println(it) }
         val all = out.joinToString("\n")
-        for (a in listOf("[8 oz rice noodles]", "[4 tbsp fish sauce]", "[3 tbsp brown sugar]", "[2 tbsp tamarind paste]",
-            "[½ cup peanuts]", "[2 lime]", "[2 tbsp oil]", "[1 lb shrimp]", "[2 eggs]", "[1 cup bean sprouts]")) {
+        for (a in listOf("[8 oz rice noodles]", "[4 tbsp fish sauce]", "[3 tbsp brown sugar]", "[½ cup peanuts]", "[3 lime]", "[2 tsp soy sauce]", "[2 tbsp oil]", "[1 lb shrimp]", "[2 eggs]", "[1 cup bean sprouts]")) {
             assertTrue("missing $a in\n$all", all.contains(a))
         }
     }
@@ -28,9 +27,8 @@ class PadThaiTest {
 
     @Test fun sauceIsInThePantryAisle() {
         assertEquals(Logic.AISLES[5], Logic.aisle("Fish sauce"))
-        assertEquals(Logic.AISLES[5], Logic.aisle("Tamarind paste"))
         assertEquals(Logic.AISLES[5], Logic.aisle("Brown sugar"))
     }
-    @Test fun tamarindHasAPrice() = assertEquals(3.99, Prices.packPrice("Tamarind paste")!!, 1e-9)
+    @Test fun noTamarind() = assertTrue(recipe.ingredients.none { it.name.contains("tamarind", true) })
     @Test fun fishSauceHasAPrice() = assertEquals(3.49, Prices.packPrice("Fish sauce")!!, 1e-9)
 }
