@@ -104,7 +104,7 @@ object Nutrition {
         "teriyaki" to N(89.0, 288.0), "sweet and sour" to N(150.0, 280.0), "sweet chili" to N(220.0, 280.0),
         "bbq sauce" to N(172.0, 280.0), "buffalo sauce" to N(30.0, 250.0), "katsu" to N(120.0, 280.0),
         "chili garlic sauce" to N(90.0, 270.0), "sriracha" to N(93.0, 270.0), "worcestershire" to N(78.0, 275.0),
-        "curry paste" to N(100.0, 260.0), "ketchup" to N(100.0, 240.0), "dijon" to N(66.0, 250.0), "mustard" to N(60.0, 250.0),
+        "curry paste" to N(100.0, 260.0), "tamarind" to N(239.0, 280.0), "ketchup" to N(100.0, 240.0), "dijon" to N(66.0, 250.0), "mustard" to N(60.0, 250.0),
         "mayonnaise" to N(680.0, 220.0), "ranch dressing" to N(430.0, 240.0), "caesar dressing" to N(480.0, 240.0),
         "honey" to N(304.0, 340.0), "maple syrup" to N(260.0, 315.0), "brown sugar" to N(380.0, 220.0), "sugar" to N(387.0, 200.0),
         "flour" to N(364.0, 125.0), "cornstarch" to N(381.0, 128.0), "baking powder" to N(53.0, 220.0),

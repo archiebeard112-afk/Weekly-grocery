@@ -87,7 +87,7 @@ object Prices {
         "soy sauce" to P(2.99, 296.0), "fish sauce" to P(3.49, 200.0), "oyster sauce" to P(3.49, 255.0), "hoisin" to P(3.49, 240.0),
         "teriyaki" to P(3.49, 296.0), "sweet and sour" to P(2.99, 340.0), "sweet chili" to P(2.49, 296.0), "bbq sauce" to P(2.49, 510.0),
         "buffalo sauce" to P(3.99, 354.0), "katsu" to P(4.99, 300.0), "chili garlic sauce" to P(3.49, 226.0), "sriracha" to P(4.49, 482.0),
-        "worcestershire" to P(2.99, 296.0), "curry paste" to P(3.99, 113.0), "ketchup" to P(2.99, 907.0), "dijon" to P(1.89, 340.0),
+        "worcestershire" to P(2.99, 296.0), "curry paste" to P(3.99, 113.0), "tamarind" to P(3.99, 227.0), "ketchup" to P(2.99, 907.0), "dijon" to P(1.89, 340.0),
         "mustard" to P(1.99, 396.0), "mayonnaise" to P(7.29, 887.0), "ranch dressing" to P(3.99, 473.0), "caesar dressing" to P(3.99, 473.0),
         "honey" to P(6.99, 340.0), "maple syrup" to P(8.99, 354.0), "brown sugar" to P(2.99, 907.0), "sugar" to P(3.99, 1814.0),
         "flour" to P(3.49, 2268.0), "cornstarch" to P(2.49, 454.0), "baking powder" to P(2.99, 226.0), "peanut butter" to P(3.49, 454.0),

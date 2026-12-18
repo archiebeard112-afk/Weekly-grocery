@@ -165,7 +165,7 @@ object Pantry {
             "tahini" to 5.7, "jam" to 4.3, "jelly" to 4.3, "preserves" to 4.3, "marmalade" to 4.3,
             "salsa" to 5.2, "marinara" to 5.4, "pasta sauce" to 5.4, "spaghetti sauce" to 5.4, "pizza sauce" to 5.4,
             "pesto" to 5.3, "hummus" to 5.5, "bbq sauce" to 4.9, "barbecue" to 4.9, "sriracha" to 5.7,
-            "tomato paste" to 5.3, "pumpkin puree" to 5.6, "applesauce" to 5.6, "relish" to 5.5,
+            "tomato paste" to 5.3, "tamarind" to 5.3, "pumpkin puree" to 5.6, "applesauce" to 5.6, "relish" to 5.5,
             "sour cream" to 5.7, "cream cheese" to 5.9, "yogurt" to 5.6,
             // Nuts, seeds, dried fruit and other dry goods.
             "almond flour" to 14.2, "coconut flour" to 12.0, "oat flour" to 11.0,
