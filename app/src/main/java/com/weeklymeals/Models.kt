@@ -160,6 +160,14 @@ data class UserState(
     val storeMeals: List<StoreMeal> = emptyList(),
     /** What Add to cart sent this week; while set, the Shop tab shows it instead of the list. Cleared on Finish week. */
     val receipt: ShopReceipt? = null,
+    /** Meals kept from last week whose ingredients you already have: recipe id -> the side they were kept with ("" = none). See [Kept]. */
+    val kept: Map<Int, String> = emptyMap(),
+    /** Store meals (by [StoreMeal.id]) kept from last week and already bought. */
+    val keptStore: Set<String> = emptySet(),
+    /** Kept meals' items you need to buy again after all (by store search term). */
+    val keptBuy: Set<String> = emptySet(),
+    /** When you last finished a week (millis). */
+    val finishedAt: Long = 0L,
     /** "Shop for more items": the Shop list is open again (only items not on the receipt) to add to it. */
     val shopMore: Boolean = false,
     /** Meals typed onto a day without a recipe ("Ribs from the freezer"): no ingredients or steps, tag "quick", ids below 0. Cleared on Finish week. */

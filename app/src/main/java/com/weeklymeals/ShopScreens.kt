@@ -120,6 +120,7 @@ fun ShopScreen(vm: MealsViewModel, st: UserState, listState: LazyListState, open
     // The pantry can cover items too: they go to "Already have" unless you chose to buy them anyway.
     val toBuy = groups.filter { !vm.isHave(st, it) }
     val have = groups.filter { vm.isHave(st, it) }
+    val keptItems = vm.keptTerms(st).filter { it !in sent }
     val hasStore = st.kroger.store.id.isNotEmpty()
     var menu by remember { mutableStateOf(false) }
     var showHave by remember { mutableStateOf(false) }
@@ -396,7 +397,7 @@ fun ShopScreen(vm: MealsViewModel, st: UserState, listState: LazyListState, open
                         null -> null
                     }
                     // Some in the freezer but not enough: say how much more to buy.
-                    val frozen = vm.freezerFor(st, g.term)
+                    val frozen = vm.freezerFree(st, g.term)
                     val freezerNote = frozen?.let { f ->
                         val need = vm.meatNeed(st, g.term, g.items)
                         val more = need - f.amount()
@@ -412,6 +413,11 @@ fun ShopScreen(vm: MealsViewModel, st: UserState, listState: LazyListState, open
                         first = g == section.first(), last = g == section.last(),
                     )
                 }
+            }
+
+            // Meals kept from last week: already bought, so they're here instead of on the list.
+            if (keptItems.isNotEmpty()) {
+                item(key = "kept") { KeptCard(vm.keptNames(st), keptItems) { vm.buyKept(it) } }
             }
 
             if (have.isNotEmpty()) {
@@ -532,6 +538,33 @@ fun ShopScreen(vm: MealsViewModel, st: UserState, listState: LazyListState, open
                 Icon(Icons.Filled.ShoppingCart, null, Modifier.size(20.dp))
                 Spacer(Modifier.width(8.dp))
                 Text(if (vm.signedIn) "Add to cart" else "Sign in", fontWeight = FontWeight.Bold)
+            }
+        }
+    }
+}
+
+/** "Kept from last week": the meals, then each thing you already have for them with "Need it" to buy it again. */
+@Composable
+private fun KeptCard(meals: List<String>, terms: List<String>, onNeed: (String) -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(top = 20.dp).clip(Radius.Card).background(MaterialTheme.colorScheme.surfaceContainer)) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Kept from last week", style = MaterialTheme.typography.titleMedium.copy(fontFamily = Look.Display), fontWeight = FontWeight.Bold)
+                Text(
+                    meals.joinToString(", ") + ". Not added to the cart.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Tag("BOUGHT", MaterialTheme.colorScheme.tertiaryContainer, MaterialTheme.colorScheme.onTertiaryContainer)
+        }
+        terms.forEach { term ->
+            HorizontalDivider(Modifier.padding(horizontal = 14.dp), color = MaterialTheme.colorScheme.outlineVariant)
+            Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    term.replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.bodyMedium,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+                )
+                TextButton(onClick = { onNeed(term) }) { Text("Need it") }
             }
         }
     }
