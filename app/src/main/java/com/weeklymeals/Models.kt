@@ -192,6 +192,8 @@ data class UserState(
     val wholeCuts: Set<String> = setOf("chicken breast"),
     /** Meat in the freezer. */
     val freezer: List<FreezerItem> = emptyList(),
+    /** Meat from this week's shopping you put in the freezer: term -> how much (pieces or lb). Still priced as bought; cleared on Finish week. */
+    val frozenBought: Map<String, Double> = emptyMap(),
     /** The recipe you're cooking (shows the cooking bubble after you leave the cook screen). */
     val cookingId: Int? = null,
     /** When cooking mode was last opened; the bubble goes away 6 hours after. */

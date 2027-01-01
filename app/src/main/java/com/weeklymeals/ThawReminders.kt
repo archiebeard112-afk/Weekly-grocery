@@ -164,6 +164,16 @@ object Thaw {
         return at to fires.filter { it.first == at }.map { it.second }.distinctBy { it.date }
     }
 
+    /** The next reminder for each day still to come (not the days you've tapped Moved it for). */
+    fun upcoming(ctx: Context, plan: ThawPlan): List<Pair<java.time.LocalDateTime, ThawDay>> {
+        if (!plan.on) return emptyList()
+        val done = done(ctx)
+        val now = java.time.LocalDateTime.now()
+        return plan.days.filter { it.date !in done }
+            .mapNotNull { d -> FreezeMeat.reminderAt(LocalDate.parse(d.date), plan.times, now)?.let { it to d } }
+            .sortedBy { it.first }
+    }
+
     private fun alarm(ctx: Context, code: Int, i: Intent) =
         PendingIntent.getBroadcast(ctx, code, i, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
 

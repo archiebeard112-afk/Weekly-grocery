@@ -1153,6 +1153,7 @@ class MealsViewModel(app: Application) : AndroidViewModel(app) {
             storeMeals = emptyList(),
             quick = emptyList(),
             quickFreezer = emptyMap(),
+            frozenBought = emptyMap(),
             week = emptyList(),
             dessertDays = emptyMap(),
             usedAll = emptyMap(),
@@ -1249,6 +1250,7 @@ class MealsViewModel(app: Application) : AndroidViewModel(app) {
         val left = st.freezer.groupBy { it.term }.mapValues { (_, l) -> l.sumOf { it.amount() } }.toMutableMap()
         val byCount = st.freezer.filter { it.byCount }.map { it.term }.toSet()
         val names = st.freezer.associate { it.term to it.name }
+        val frozenOn = st.freezer.filter { it.frozenAt > 0 }.groupBy { it.term }.mapValues { (_, l) -> frozenDay(l.minOf { it.frozenAt }) }
         val all = recipes(st)
         val plan = Logic.dayPlan(st)
         val first = java.time.LocalDate.now().minusDays(((Logic.todayIndex() - st.weekStart + 7) % 7).toLong())
@@ -1262,18 +1264,23 @@ class MealsViewModel(app: Application) : AndroidViewModel(app) {
             val thaw = mutableListOf<ThawItem>()
             // A quick meal linked to the freezer ("Ribs from the freezer") thaws all of that item.
             linked[id]?.let { f -> thaw += ThawItem(f.name, thawAmount(f), r.name) }
+            val date = first.plusDays(Logic.dayRank(day, st.weekStart).toLong())
             val items = Logic.shopList(listOf(id), st.sides.filterKeys { it == id }, all, sideMap, st.servings, st.sideSize, st.doubled)
             items.groupBy { Logic.searchTerm(it.name) }.forEach { (term, list) ->
                 val have = left[term] ?: 0.0
-                if (have <= 1e-6 || !Packs.weighed(term)) return@forEach
-                val take = minOf(have, meatNeed(st, term, list))
+                if (have <= 1e-6) return@forEach
+                // Cooked before this meat went in the freezer: that meal didn't use it.
+                if (frozenOn[term]?.let { date.isBefore(it) } == true) return@forEach
+                // Sausage, bacon and the like may have no weight to go by, so the whole bag thaws for the first meal.
+                val need = meatNeed(st, term, list)
+                val take = if (Packs.weighed(term) || (need > 0 && term !in byCount)) minOf(have, need) else have
                 if (take <= 1e-6) return@forEach
                 left[term] = have - take
                 val amount = if (term in byCount) Math.round(take).toInt().let { "$it ${if (it == 1) "piece" else "pieces"}" }
                 else Logic.fmt(Math.round(take * 4) / 4.0) + " lb"
                 thaw += ThawItem(names[term] ?: term.replaceFirstChar { it.uppercase() }, amount, r.name)
             }
-            if (thaw.isNotEmpty()) days += ThawDay(first.plusDays(Logic.dayRank(day, st.weekStart).toLong()).toString(), thaw)
+            if (thaw.isNotEmpty()) days += ThawDay(date.toString(), thaw)
         }
         return ThawPlan(st.thawOn, st.thawTimes, st.thawBeat, st.thawSnooze, days)
     }
@@ -2292,7 +2299,28 @@ class MealsViewModel(app: Application) : AndroidViewModel(app) {
         if (Packs.wholeCut(term, st.wholeCuts) != null) items.filter { it.unit == "" }.sumOf { it.qty }
         else Logic.needOf(items).lb
 
-    fun freezerFor(st: UserState, term: String): FreezerItem? = st.freezer.firstOrNull { it.term == term }
+    fun freezerFor(st: UserState, term: String): FreezerItem? {
+        val saved = savedForQuick(st)
+        return st.freezer.firstOrNull { it.term == term && it.id !in saved }
+    }
+
+    /** Freezer bags set aside for a typed-in meal; recipes don't use those. */
+    private fun savedForQuick(st: UserState): Set<String> = st.quickFreezer.filterKeys { it in st.week }.values.toSet()
+
+    private fun frozenDay(at: Long): java.time.LocalDate =
+        java.time.Instant.ofEpochMilli(at).atZone(java.time.ZoneId.systemDefault()).toLocalDate()
+
+    /** The date each planned meal is on this week (extra meals without a day are left out). */
+    private fun mealDates(st: UserState): Map<Int, java.time.LocalDate> {
+        val plan = Logic.dayPlan(st)
+        val first = java.time.LocalDate.now().minusDays(((Logic.todayIndex() - st.weekStart + 7) % 7).toLong())
+        return st.week.mapNotNull { id -> plan.dayOf(id)?.let { id to first.plusDays(Logic.dayRank(it, st.weekStart).toLong()) } }.toMap()
+    }
+
+    /** What these meals use, by shopping item. */
+    private fun itemsOf(st: UserState, ids: List<Int>): Map<String, List<ShopItem>> =
+        Logic.shopList(ids, st.sides.filterKeys { it in ids }, recipes(st), sideMap, st.servings, st.sideSize, st.doubled)
+            .groupBy { Logic.searchTerm(it.name) }
 
     /** True when the freezer has all the week needs of this item. */
     fun freezerCovers(st: UserState, g: ShopGroup): Boolean {
@@ -2306,7 +2334,79 @@ class MealsViewModel(app: Application) : AndroidViewModel(app) {
         s.copy(freezer = if (exists) s.freezer.map { if (it.id == item.id) item else it } else s.freezer + item)
     }
 
-    fun removeFreezerItem(id: String) = edit { s -> s.copy(freezer = s.freezer.filterNot { it.id == id }) }
+    fun removeFreezerItem(id: String) = edit { s ->
+        val term = s.freezer.firstOrNull { it.id == id }?.term
+        s.copy(freezer = s.freezer.filterNot { it.id == id }, frozenBought = if (term == null) s.frozenBought else s.frozenBought - term)
+    }
+
+    /**
+     * Meat from this week's shopping that isn't in the freezer yet, with about how much you have:
+     * what's on the receipt first, then the rest of the meat this week's meals use.
+     */
+    fun freezeChoices(st: UserState): List<FreezeChoice> {
+        val groups = shopGroups(st).associateBy { it.term }
+        val lines = st.receipt?.lines.orEmpty().filter { FreezeMeat.isMeat(it.term, it.aisle) }.associateBy { it.term }
+        val planned = groups.values.filter { FreezeMeat.isMeat(it.term, it.aisle) && !freezerCovers(st, it) }.map { it.term }
+        val all = recipes(st)
+        val dates = mealDates(st)
+        val today = java.time.LocalDate.now()
+        val used = st.week.associateWith { itemsOf(st, listOf(it)) }
+        val now = System.currentTimeMillis()
+        return (lines.keys + planned).filter { it !in st.frozenBought }.map { term ->
+            val (packs, byCount) = boughtMeat(st, term, groups[term], lines[term])
+            // Less what this week's earlier meals already used.
+            val gone = used.filterKeys { id -> dates[id]?.isBefore(today) == true }.values.sumOf { m -> m[term]?.let { meatNeed(st, term, it) } ?: 0.0 }
+            val amount = if (Packs.weighed(term) || !byCount) packs - gone else packs
+            FreezeChoice(
+                FreezerItem(
+                    java.util.UUID.randomUUID().toString(), term, term.replaceFirstChar { it.uppercase() },
+                    count = if (byCount) Math.round(amount).toInt().coerceAtLeast(1) else 0,
+                    lb = if (byCount) 0.0 else (Math.round(amount * 4) / 4.0).coerceAtLeast(0.25),
+                    frozenAt = now, byCount = byCount,
+                ),
+                meals = st.week.filter { term in used.getValue(it) }.mapNotNull { id -> all[id]?.let { r -> FreezeMeal(dates[id], r.name) } }
+                    .sortedBy { it.date ?: java.time.LocalDate.MAX },
+                bought = st.receipt == null || term in lines,
+            )
+        }
+    }
+
+    /** How much of a meat you bought, and whether it's counted by the piece: whole packs, as on the receipt when there is one. */
+    private fun boughtMeat(st: UserState, term: String, g: ShopGroup?, line: ReceiptLine?): Pair<Double, Boolean> {
+        val cut = Packs.wholeCut(term, st.wholeCuts)
+        val need = g?.let { meatNeed(st, term, it.items) } ?: 0.0
+        val p = products.value[term]?.product
+        val upc = line?.upc ?: p?.upc.orEmpty()
+        val yours = st.packWeights[upc] ?: st.packWeights["term:$term"]
+        val size = line?.size ?: p?.size
+        if (Packs.weighed(term)) {
+            val pack = Packs.packFor(term, line?.title ?: p?.title, size, yours)
+            val perPack = if (cut == null) pack.lb
+            else (st.packCounts[upc] ?: st.packCounts["term:$term"] ?: Math.round(pack.lb / Packs.pieceLb(cut)).toInt().coerceAtLeast(1)).toDouble()
+            val packs = line?.quantity ?: kotlin.math.ceil(need / perPack - 1e-6).toInt().coerceAtLeast(1)
+            return packs * perPack to (cut != null)
+        }
+        // Sausage, bacon...: the package's weight, else what the meals need, else count the packs.
+        val lb = size?.let { Pantry.sizeLb(it) }?.takeIf { it > 0 }
+        val packs = line?.quantity ?: lb?.let { kotlin.math.ceil(need / it - 1e-6).toInt() }?.coerceAtLeast(1) ?: 1
+        return when {
+            lb != null -> packs * lb to false
+            need > 0 -> need to false
+            else -> packs.toDouble() to true
+        }
+    }
+
+    /** Puts meat from this week's shopping in the freezer, so the thaw reminders go off for the meals that use it. */
+    fun freezeMeat(items: List<FreezerItem>) {
+        edit { s ->
+            val saved = savedForQuick(s)
+            s.copy(
+                freezer = items.fold(s.freezer) { l, f -> FreezeMeat.putIn(l, f, saved) },
+                frozenBought = s.frozenBought + items.associate { it.term to it.amount() },
+            )
+        }
+        message.value = "Added to your freezer: " + items.joinToString(", ") { it.name.lowercase() }
+    }
 
     /**
      * Finish week: take what the meals used out of the freezer, then put leftover meat in:
@@ -2316,12 +2416,24 @@ class MealsViewModel(app: Application) : AndroidViewModel(app) {
         val out = s.freezer.toMutableList()
         val now = System.currentTimeMillis()
         val sales = salesCache(s)
+        val saved = savedForQuick(s)
+        val plan = Logic.dayPlan(s)
         for (g in shopGroups(s)) {
-            if (!Packs.weighed(g.term) || g.term in s.haveTerms) continue
+            val i = out.indexOfFirst { it.term == g.term && it.id !in saved }
+            // Frozen partway through the week: only the meals from that day on came out of it.
+            val need = if (i >= 0 && g.term in s.frozenBought && out[i].frozenAt > 0) {
+                // By day of the week, since Finish week is often tapped after the week is over.
+                val day = Logic.dayRank(frozenDay(out[i].frozenAt).dayOfWeek.value - 1, s.weekStart)
+                itemsOf(s, s.week.filter { id -> plan.dayOf(id)?.let { Logic.dayRank(it, s.weekStart) < day } != true })[g.term]?.let { meatNeed(s, g.term, it) } ?: 0.0
+            } else meatNeed(s, g.term, g.items)
+            if (!Packs.weighed(g.term)) {
+                // Sausage, bacon...: take out what the meals needed, or the whole bag when that isn't known.
+                if (i >= 0) out[i] = if (out[i].byCount || need <= 0) out[i].copy(count = 0, lb = 0.0) else out[i].copy(lb = (out[i].lb - need).coerceAtLeast(0.0))
+                continue
+            }
+            if (g.term in s.haveTerms && g.term !in s.frozenBought) continue
             val cut = Packs.wholeCut(g.term, s.wholeCuts)
-            val need = meatNeed(s, g.term, g.items)
             if (need <= 0) continue
-            val i = out.indexOfFirst { it.term == g.term }
             val have = if (i >= 0) out[i].amount() else 0.0
             val used = minOf(have, need)
             if (i >= 0) {
@@ -2329,13 +2441,14 @@ class MealsViewModel(app: Application) : AndroidViewModel(app) {
                 out[i] = if (out[i].byCount) out[i].copy(count = Math.round(left).toInt()) else out[i].copy(lb = left)
             }
             val buy = need - used
-            if (buy <= 1e-6) continue
+            // You already said how much of this week's pack was frozen, so nothing more goes in.
+            if (buy <= 1e-6 || g.term in s.frozenBought) continue
             val sale = sales.options[g.term]?.minByOrNull { it.promo }
             val m = meatPack(s, g.term, if (cut == null) buy else 0.0, products.value[g.term]?.product, sale, if (cut != null) buy else 0.0) ?: continue
             val extra = if (cut != null) m.leftoverPieces.toDouble() else m.leftoverLb
             val keep = if (cut != null) extra >= 1 else extra > 1.0
             if (!keep) continue
-            val j = out.indexOfFirst { it.term == g.term }
+            val j = out.indexOfFirst { it.term == g.term && it.id !in saved }
             if (j >= 0) {
                 val f = out[j]
                 out[j] = if (f.byCount) f.copy(count = f.count + Math.round(extra).toInt())
@@ -2364,7 +2477,7 @@ class MealsViewModel(app: Application) : AndroidViewModel(app) {
         val key = listOf(
             r.id, r.ingredients.hashCode(), side, st.servings, st.pantry, st.haveTerms, prods.size,
             sales.day, sales.options.size, st.packWeights, if (r.id in st.week) st.week else null, st.sides,
-            st.freezer, st.wholeCuts, st.packCounts, st.usedAll, st.days, st.pantryBuy, st.sideSize, st.doubled,
+            st.freezer, st.frozenBought, st.quickFreezer, st.wholeCuts, st.packCounts, st.usedAll, st.days, st.pantryBuy, st.sideSize, st.doubled,
         )
         if (costCache.size > 2000) costCache.clear()
         return costCache.getOrPut(key) {
@@ -2388,7 +2501,8 @@ class MealsViewModel(app: Application) : AndroidViewModel(app) {
                 var fromFreezer = false
                 val meat = if (need > 0 && Packs.weighed(term)) {
                     val weekNeed = weekItems[term]?.let { meatNeed(st, term, it) }?.takeIf { it > need } ?: need
-                    val frozen = freezerFor(st, term)?.amount() ?: 0.0
+                    // Meat you bought this week and froze still costs what you paid.
+                    val frozen = ((freezerFor(st, term)?.amount() ?: 0.0) - (st.frozenBought[term] ?: 0.0)).coerceAtLeast(0.0)
                     val buy = (weekNeed - frozen).coerceAtLeast(0.0)
                     fromFreezer = buy <= 1e-6
                     // Price what you'd still buy (or, if the freezer covers it, what it would have cost).
@@ -2433,7 +2547,8 @@ class MealsViewModel(app: Application) : AndroidViewModel(app) {
                 val g = ShopGroup(term, weekItems[term] ?: list, list.first().aisle, emptyList())
                 // A spice past its date is still yours (just "may be weak").
                 val weakSpice = pantryItem(st, term)?.let { Pantry.isSpice(it) && isExpired(it) && term !in st.pantryBuy } == true
-                val have = isHave(st, g) || fromFreezer || weakSpice
+                val paidFor = term in st.frozenBought && term !in st.haveTerms && !fromFreezer
+                val have = (isHave(st, g) && !paidFor) || fromFreezer || weakSpice
                 // What you have saves only what this meal uses of it (½ tsp of thyme, not the jar).
                 if (have) saved += if (fromFreezer) c else Prices.usedValue(term + " " + list.first().name, list, prods[term]?.product, c)
                 else total += c

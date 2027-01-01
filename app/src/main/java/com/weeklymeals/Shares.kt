@@ -98,7 +98,7 @@ fun MealsViewModel.mealItems(st: UserState, id: Int): Map<String, List<ShopItem>
  * Not shared: what your Kitchen already has enough of (jarred garlic), and whole pieces bought one at a time.
  */
 fun MealsViewModel.weekShares(st: UserState): Map<String, Share> {
-    val key = listOf(st.week, st.days, st.dessertDays, st.sides, st.servings, st.custom, st.usedAll, products.value.size, st.packWeights, st.pantry, st.haveTerms, st.pantryBuy, st.freezer, st.weekStart, st.doubled)
+    val key = listOf(st.week, st.days, st.dessertDays, st.sides, st.servings, st.custom, st.usedAll, products.value.size, st.packWeights, st.pantry, st.haveTerms, st.pantryBuy, st.freezer, st.quickFreezer, st.weekStart, st.doubled)
     shareMemo?.let { (k, v) -> if (k == key) return v }
     val plan = Logic.dayPlan(st)
     val order = st.week.sortedBy { plan.dayOf(it)?.let { d -> Logic.dayRank(d, st.weekStart) } ?: 99 }

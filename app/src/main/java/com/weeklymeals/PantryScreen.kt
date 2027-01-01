@@ -572,6 +572,7 @@ fun PantryScreen(vm: MealsViewModel, st: UserState, onBack: () -> Unit) {
             .addOnFailureListener { adding = shelf ?: "" }
     }
     var freezingNew by remember { mutableStateOf(false) }
+    var freezeWeek by remember { mutableStateOf(false) }
     // Which zone is open (null = the Kitchen overview). Back returns to the overview.
     var zone by rememberSaveable { mutableStateOf<String?>(null) }
     BackHandler(enabled = zone != null) { zone = null }
@@ -742,7 +743,7 @@ fun PantryScreen(vm: MealsViewModel, st: UserState, onBack: () -> Unit) {
                     }
                     if (st.freezer.isEmpty()) {
                         Text(
-                            "Leftover meat goes here when you finish a week.",
+                            "Add meat you bought to get thaw reminders for its meals. Leftover meat goes here when you finish a week.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(top = 2.dp),
@@ -777,7 +778,9 @@ fun PantryScreen(vm: MealsViewModel, st: UserState, onBack: () -> Unit) {
                             ) { Icon(Icons.Filled.Add, "Add to freezer", tint = FREEZER) }
                         }
                     }
+                    if (st.week.isNotEmpty() || st.receipt != null) AddWeekMeatButton { freezeWeek = true }
                 }
+                ComingUpToThaw(vm, st)
             }
             item {
                 Row(Modifier.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -793,6 +796,7 @@ fun PantryScreen(vm: MealsViewModel, st: UserState, onBack: () -> Unit) {
         }
     }
 
+    if (freezeWeek) FreezeMeatSheet(vm, st) { freezeWeek = false }
     freezing?.let { f ->
         FreezerDialog(
             f, isNew = freezingNew,
