@@ -98,10 +98,11 @@ fun MealsViewModel.mealItems(st: UserState, id: Int): Map<String, List<ShopItem>
  * Not shared: what your Kitchen already has enough of (jarred garlic), and whole pieces bought one at a time.
  */
 fun MealsViewModel.weekShares(st: UserState): Map<String, Share> {
-    val key = listOf(st.week, st.days, st.dessertDays, st.sides, st.servings, st.custom, st.usedAll, products.value.size, st.packWeights, st.pantry, st.haveTerms, st.pantryBuy, st.freezer, st.quickFreezer, st.weekStart, st.doubled)
+    val key = listOf(st.week, st.days, st.dessertDays, st.sides, st.servings, st.custom, st.usedAll, products.value.size, st.packWeights, st.pantry, st.haveTerms, st.pantryBuy, st.freezer, st.quickFreezer, st.weekStart, st.doubled, st.kept, st.keptBuy)
     shareMemo?.let { (k, v) -> if (k == key) return v }
     val plan = Logic.dayPlan(st)
-    val order = st.week.sortedBy { plan.dayOf(it)?.let { d -> Logic.dayRank(d, st.weekStart) } ?: 99 }
+    // A meal kept from last week has its own, already bought: nothing is shared with it.
+    val order = st.week.filter { it !in st.kept }.sortedBy { plan.dayOf(it)?.let { d -> Logic.dayRank(d, st.weekStart) } ?: 99 }
     val perMeal = order.associateWith { mealItems(st, it) }
     val terms = perMeal.values.flatMap { it.keys }.groupingBy { it }.eachCount().filter { it.value >= 2 }.keys
     val groups by lazy { shopGroups(st).associateBy { it.term } }
@@ -128,7 +129,7 @@ fun MealsViewModel.weekShares(st: UserState): Map<String, Share> {
 
 /** Fresh things you'll have extra of after this week's meals (a bag, can or tub only partly used). */
 fun MealsViewModel.weekLeftovers(st: UserState): List<Leftover> {
-    val key = listOf(st.week, st.sides, st.servings, st.custom, st.haveTerms, st.pantry, products.value.size, st.doubled)
+    val key = listOf(st.week, st.sides, st.servings, st.custom, st.haveTerms, st.pantry, products.value.size, st.doubled, st.kept, st.keptBuy)
     leftMemo?.let { (k, v) -> if (k == key) return v }
     val out = shopGroups(st).filter { g ->
         g.aisle != EXTRAS && !Packs.weighed(g.term) && !isHave(st, g) && !Shares.isStaple(g.term) && Shares.isPerishable(g)

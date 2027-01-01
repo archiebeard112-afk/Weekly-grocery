@@ -74,7 +74,7 @@ internal fun plainLabel(s: String): String = if (s.firstOrNull()?.isLetterOrDigi
 
 /** A small capital-letters tag like STORE or LEFTOVERS. */
 @Composable
-private fun Tag(text: String, bg: androidx.compose.ui.graphics.Color, fg: androidx.compose.ui.graphics.Color) {
+internal fun Tag(text: String, bg: androidx.compose.ui.graphics.Color, fg: androidx.compose.ui.graphics.Color) {
     Text(
         text, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, letterSpacing = 0.6.sp, color = fg,
         maxLines = 1,
@@ -141,7 +141,7 @@ private fun NothingTonight(day: Int, onAdd: () -> Unit) {
 
 /** One store-bought meal under a day: photo, name, price and a STORE tag. Tap for details and Remove. */
 @Composable
-private fun StoreLine(m: StoreMeal, onClick: () -> Unit) {
+private fun StoreLine(m: StoreMeal, bought: Boolean, onClick: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().clickable(onClick = onClick).padding(top = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -150,10 +150,11 @@ private fun StoreLine(m: StoreMeal, onClick: () -> Unit) {
         else androidx.compose.material3.Icon(Icons.Filled.ShoppingCart, null, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.tertiary)
         Spacer(Modifier.width(8.dp))
         Text(m.title, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-        m.price?.let {
+        if (!bought) m.price?.let {
             Text(Sales.money(it), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 6.dp))
         }
-        Tag("STORE", Look.StoreBg, androidx.compose.ui.graphics.Color(0xFFD9C2FF))
+        if (bought) Tag("BOUGHT", MaterialTheme.colorScheme.tertiaryContainer, MaterialTheme.colorScheme.onTertiaryContainer)
+        else Tag("STORE", Look.StoreBg, androidx.compose.ui.graphics.Color(0xFFD9C2FF))
     }
 }
 
@@ -325,7 +326,7 @@ fun WeekScreen(
         // Meals planned, what the week costs, and leftovers.
         Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             val groceries = st.week.mapNotNull { id -> all[id]?.let { vm.mealCost(st, it)?.total } }.sum() +
-                st.storeMeals.sumOf { it.price ?: 0.0 }
+                st.storeMeals.filter { it.id !in st.keptStore }.sumOf { it.price ?: 0.0 }
             StatTile(Modifier.weight(1f), "$mealCount", "/7", "meals planned")
             StatTile(Modifier.weight(1f), "\$" + groceries.roundToInt(), null, "groceries")
             StatTile(
@@ -359,7 +360,8 @@ fun WeekScreen(
             val isTarget = dragId != null && index == target && !dragged
             val isToday = index < 7 && dayAt[index] == today
             // Days already gone this week fade back.
-            val isPast = index < 7 && index < dayAt.indexOf(today)
+            // (unless you already finished this week, so they mean next week).
+            val isPast = index < 7 && Kept.dateOf(st, dayAt[index], id).isBefore(java.time.LocalDate.now())
             val flashing = id != null && id == flashId && flash.value > 0f
             val bg = when {
                 flashing -> androidx.compose.ui.graphics.lerp(
@@ -470,11 +472,12 @@ fun WeekScreen(
                                 )
                             }
                             if (r.id in st.doubled) Tag("DOUBLE", MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.onPrimaryContainer)
+                            if (r.id in st.kept) Tag("BOUGHT", MaterialTheme.colorScheme.tertiaryContainer, MaterialTheme.colorScheme.onTertiaryContainer)
                             if (isToday) Tag("TONIGHT", Look.Ink, MaterialTheme.colorScheme.primary)
                             else if (usesLeftovers(r.id)) Tag("LEFTOVERS", LEFT_BG, MaterialTheme.colorScheme.primary)
                         }
                     }
-                    meals.forEach { m -> StoreLine(m) { openMeal = m } }
+                    meals.forEach { m -> StoreLine(m, m.id in st.keptStore) { openMeal = m } }
                     sweets.forEach { d -> DessertLine(d, onClick = { onOpen(d.id) }, onRemove = { vm.removeFromWeek(d.id) }) }
                 }
             }
@@ -541,19 +544,5 @@ fun WeekScreen(
         else QuickMealDialog(vm, st, q) { openQuick = null }
     }
 
-    if (confirmFinish) {
-        AppDialog(
-            onDismiss = { confirmFinish = false },
-            title = "Finish this week?",
-            actions = listOf(
-                DialogAction("Finish week", ActionKind.Primary) { vm.finishWeek(); confirmFinish = false },
-                DialogAction("Keep planning") { confirmFinish = false },
-            ),
-        ) {
-            Text(
-                "Your ${mealCount(st)} meals go to History, and the week and shopping list are cleared." +
-                    if (st.pantry.isNotEmpty()) " The Kitchen is updated for what these meals used." else "",
-            )
-        }
-    }
+    if (confirmFinish) FinishWeekDialog(vm, st) { confirmFinish = false }
 }
